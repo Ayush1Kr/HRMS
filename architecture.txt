@@ -1,0 +1,111 @@
+================================================================================
+                        HRMS PROJECT ARCHITECTURE
+================================================================================
+
+This file contains the complete architecture of the HRMS project.
+
+--------------------------------------------------------------------------------
+1. HIGH-LEVEL SYSTEM CONTEXT
+--------------------------------------------------------------------------------
+
+  [ User ]
+     |
+     | (Interacts via Web Browser)
+     v
+ +---------------------------------------------------------+
+ | FRONTEND (React.js + Vite)                              |
+ |   - Pages: Dashboard, Login, LandingPage, UsersPage...  |
+ |   - State: React Hooks                                  |
+ |   - Style: Custom CSS (Glassmorphism / Dark Mode)       |
+ +---------------------------------------------------------+
+     |
+     | (Axios HTTP Requests with JWT Bearer Token)
+     v
+ +---------------------------------------------------------+
+ | BACKEND (ASP.NET Core Web API)                          |
+ |   - Controllers (Handle Routes & Auth)                  |
+ |   - Services (Business Logic)                           |
+ |   - Entity Framework Core (Data Access)                 |
+ |   - Custom Permission Handler (Role-based logic)        |
+ +---------------------------------------------------------+
+     |
+     | (LINQ Queries / SQL)
+     v
+ +---------------------------------------------------------+
+ | DATABASE (SQL Server Express)                           |
+ |   - Tables: Users, Roles, Departments, Designations...  |
+ +---------------------------------------------------------+
+
+
+--------------------------------------------------------------------------------
+2. BACKEND COMPONENT ARCHITECTURE (N-TIER)
+--------------------------------------------------------------------------------
+
+ [ Client Request ]
+       |
+       v
+ +-------------------+      +-------------------+
+ | Controllers       | ---> | DTOs (Data Trans- |
+ | (UsersController) |      | fer Objects)      |
+ +-------------------+      +-------------------+
+       |
+       | (Delegates complex tasks)
+       v
+ +-------------------+
+ | Interfaces        | (e.g., IUserService)
+ +-------------------+
+       |
+       | (Implemented by)
+       v
+ +-------------------+      +-------------------+
+ | Services          | ---> | Models (Entities) |
+ | (UserService)     |      | (User, Role, etc) |
+ +-------------------+      +-------------------+
+       |
+       | (Uses DbContext)
+       v
+ +-------------------+
+ | Entity Framework  | (AppDbContext)
+ +-------------------+
+       |
+       v
+ [ SQL Server DB ]
+
+
+--------------------------------------------------------------------------------
+3. DATABASE SCHEMA (ENTITY RELATIONSHIPS)
+--------------------------------------------------------------------------------
+
+ [ DEPARTMENT ] 1 ------- * [ DESIGNATION ] 1 ------- * [ SUBDESIGNATION ]
+       |                          |
+       | 1                        | 1
+       |                          |
+       *                          *
+    [ USER ] * ---------- * [ USER ROLE ] * --------- 1 [ ROLE ]
+                                                            | 1
+                                                            |
+                                                            *
+                                                    [ ROLE PERMISSION ]
+                                                            *
+                                                            |
+                                                            | 1
+                                                      [ PERMISSION ]
+
+
+--------------------------------------------------------------------------------
+4. AUTHORIZATION FLOW (HOW PERMISSIONS WORK)
+--------------------------------------------------------------------------------
+
+ 1. User logs in.
+ 2. AuthController validates password -> Issues JWT containing "Role".
+ 3. User requests a protected page (e.g., GET /api/users).
+ 4. PermissionAuthorizationHandler intercepts the request:
+      - If Role == "Admin" -> Bypass (Access Granted)
+      - If Role == "hr" (case insensitive):
+           - If trying to Delete -> Access Denied
+           - If trying to View/Edit -> Bypass (Access Granted)
+      - For all other roles -> Queries DB RolePermissions table.
+
+================================================================================
+                        END OF DOCUMENT
+================================================================================
