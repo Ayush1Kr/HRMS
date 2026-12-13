@@ -1,0 +1,36 @@
+# Environment and secret files
+.env
+.env.*
+!.env.example
+*.local
+appsettings.Development.json
+appsettings.*.local.json
+
+# .NET build artifacts
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
