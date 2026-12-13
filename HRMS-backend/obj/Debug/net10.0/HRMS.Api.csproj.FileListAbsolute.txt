@@ -170,3 +170,4 @@ C:\Documents\HRMS\HRMS-backend\obj\Debug\net10.0\refint\HRMS.Api.dll
 C:\Documents\HRMS\HRMS-backend\obj\Debug\net10.0\HRMS.Api.pdb
 C:\Documents\HRMS\HRMS-backend\obj\Debug\net10.0\HRMS.Api.genruntimeconfig.cache
 C:\Documents\HRMS\HRMS-backend\obj\Debug\net10.0\ref\HRMS.Api.dll
+C:\Documents\HRMS\HRMS-backend\obj\Debug\net10.0\HRMS.Api.sourcelink.json

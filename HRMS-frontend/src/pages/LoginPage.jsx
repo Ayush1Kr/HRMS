@@ -1,25 +1,28 @@
 import React, { useState } from 'react';
-import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import api from '../api/client';
+import { useAuth } from '../context/useAuth';
 
 const LoginPage = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { login } = useAuth();
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
-      // In development, usually running API on localhost:5001 or similar
-      const res = await axios.post('http://localhost:5220/api/auth/login', { username, password });
-      login(res.data.token, res.data.role);
+      const res = await api.post('/auth/login', { username, password });
+      login(res.data.token, res.data.role, res.data.roles || []);
       navigate('/dashboard');
     } catch (err) {
-      setError('Invalid username or password');
+      setError(err.response?.data?.message || 'Invalid username or password');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -30,25 +33,27 @@ const LoginPage = () => {
       <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <div>
           <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Username</label>
-          <input 
-            type="text" 
+          <input
+            type="text"
             value={username}
-            onChange={e => setUsername(e.target.value)}
+            onChange={(e) => setUsername(e.target.value)}
             style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: 'none', outline: 'none', background: 'rgba(255,255,255,0.1)', color: 'white' }}
             required
           />
         </div>
         <div>
           <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Password</label>
-          <input 
-            type="password" 
+          <input
+            type="password"
             value={password}
-            onChange={e => setPassword(e.target.value)}
+            onChange={(e) => setPassword(e.target.value)}
             style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: 'none', outline: 'none', background: 'rgba(255,255,255,0.1)', color: 'white' }}
             required
           />
         </div>
-        <button type="submit" className="btn-primary" style={{ marginTop: '1rem' }}>Login</button>
+        <button type="submit" className="btn-primary" style={{ marginTop: '1rem' }} disabled={loading}>
+          {loading ? 'Signing in...' : 'Login'}
+        </button>
       </form>
     </div>
   );

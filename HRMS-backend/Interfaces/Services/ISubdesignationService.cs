@@ -1,7 +1,7 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using HRMS.Api.Dtos;
 using HRMS.Api.Models;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace HRMS.Api.Interfaces.Services
 {
@@ -10,7 +10,7 @@ namespace HRMS.Api.Interfaces.Services
         Task<IEnumerable<Subdesignation>> GetAllAsync();
         Task<Subdesignation?> GetByIdAsync(int id);
         Task AddAsync(SubdesignationCreateRequest request);
-        Task UpdateAsync(SubdesignationUpdateRequest request);
-        Task DeleteAsync(int id);
+        Task<bool> UpdateAsync(SubdesignationUpdateRequest request);
+        Task<bool> DeleteAsync(int id);
     }
 }

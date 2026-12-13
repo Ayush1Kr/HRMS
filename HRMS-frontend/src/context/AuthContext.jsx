@@ -1,39 +1,72 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { jwtDecode } from 'jwt-decode';
+import { AuthContext } from './useAuth';
 
-const AuthContext = createContext(null);
+const parseRoles = (decoded, fallbackRole) => {
+  const claimRoles = decoded.role || decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
+  if (Array.isArray(claimRoles)) return claimRoles;
+  if (typeof claimRoles === 'string' && claimRoles.trim()) return [claimRoles];
+  if (fallbackRole) return [fallbackRole];
+  return [];
+};
+
+const buildUserState = (token, role, rolesInput) => {
+  const decoded = jwtDecode(token);
+  const roles = rolesInput && rolesInput.length > 0 ? rolesInput : parseRoles(decoded, role);
+  const primaryRole = role || roles[0] || 'User';
+  const normalizedRoles = roles.map((r) => r.toLowerCase());
+  const isAdmin = normalizedRoles.includes('admin');
+  const isHr = normalizedRoles.includes('hr');
+  const userIdClaim = decoded.nameid || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
+  const usernameClaim = decoded.unique_name || decoded.name || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || 'User';
+
+  return {
+    token,
+    role: primaryRole,
+    roles,
+    userId: userIdClaim ? Number(userIdClaim) : null,
+    username: usernameClaim,
+    isAdmin,
+    isHr,
+    canEdit: isAdmin || isHr,
+    ...decoded,
+  };
+};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
 
+  const logout = useCallback(() => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('role');
+    localStorage.removeItem('roles');
+    setUser(null);
+  }, []);
+
   useEffect(() => {
     const token = localStorage.getItem('token');
     const role = localStorage.getItem('role');
+    const storedRoles = localStorage.getItem('roles');
     if (token) {
       try {
         const decoded = jwtDecode(token);
         if (decoded.exp * 1000 > Date.now()) {
-            setUser({ token, role, ...decoded });
+          const parsedRoles = storedRoles ? JSON.parse(storedRoles) : [];
+          setUser(buildUserState(token, role, parsedRoles));
         } else {
-            logout();
+          logout();
         }
-      } catch (e) {
+      } catch {
         logout();
       }
     }
-  }, []);
+  }, [logout]);
 
-  const login = (token, role) => {
+  const login = (token, role, roles = []) => {
     localStorage.setItem('token', token);
     localStorage.setItem('role', role);
-    const decoded = jwtDecode(token);
-    setUser({ token, role, ...decoded });
-  };
-
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    setUser(null);
+    localStorage.setItem('roles', JSON.stringify(roles));
+    setUser(buildUserState(token, role, roles));
   };
 
   return (
@@ -42,5 +75,3 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
-
-export const useAuth = () => useContext(AuthContext);

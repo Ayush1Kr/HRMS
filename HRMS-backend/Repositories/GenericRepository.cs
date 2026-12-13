@@ -1,9 +1,9 @@
 using HRMS.Api.Data;
+using HRMS.Api.Interfaces.Repositories;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-using HRMS.Api.Interfaces.Repositories;
 namespace HRMS.Api.Repositories
 {
     public class GenericRepository<T> : IGenericRepository<T> where T : class
@@ -35,7 +35,10 @@ namespace HRMS.Api.Repositories
 
         public virtual async Task UpdateAsync(T entity)
         {
-            _dbSet.Update(entity);
+            if (_context.Entry(entity).State == EntityState.Detached)
+            {
+                _dbSet.Update(entity);
+            }
             await _context.SaveChangesAsync();
         }
 

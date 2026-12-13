@@ -1,7 +1,7 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using HRMS.Api.Dtos;
 using HRMS.Api.Models;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace HRMS.Api.Interfaces.Services
 {
@@ -10,7 +10,7 @@ namespace HRMS.Api.Interfaces.Services
         Task<IEnumerable<Permission>> GetAllAsync();
         Task<Permission?> GetByIdAsync(int id);
         Task AddAsync(PermissionCreateRequest request);
-        Task UpdateAsync(PermissionUpdateRequest request);
-        Task DeleteAsync(int id);
+        Task<bool> UpdateAsync(PermissionUpdateRequest request);
+        Task<bool> DeleteAsync(int id);
     }
 }

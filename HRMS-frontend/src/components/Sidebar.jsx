@@ -1,41 +1,65 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Users, Building, Briefcase, Key, Shield, LayoutDashboard, X } from 'lucide-react';
+import {
+  Users,
+  Building,
+  Briefcase,
+  Layers,
+  Key,
+  Shield,
+  LayoutDashboard,
+  CalendarOff,
+  Clock,
+  UserCircle,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/useAuth';
 
-const Sidebar = ({ isOpen, isAdmin, onClose }) => {
+const Sidebar = ({ isOpen, onClose }) => {
   const location = useLocation();
   const currentPath = location.pathname;
+  const { user } = useAuth();
 
   const menuItems = [
     { name: 'Overview', path: '/dashboard', icon: <LayoutDashboard size={20} /> },
-    { name: 'Users', path: '/dashboard/users', icon: <Users size={20} /> },
-    { name: 'Departments', path: '/dashboard/departments', icon: <Building size={20} /> },
-    { name: 'Designations', path: '/dashboard/designations', icon: <Briefcase size={20} /> },
-    { name: 'Subdesignations', path: '/dashboard/subdesignations', icon: <Briefcase size={20} /> },
-    { name: 'Roles', path: '/dashboard/roles', icon: <Shield size={20} /> },
+    { name: 'Users', path: '/dashboard/users', icon: <Users size={20} />, adminOrHr: true },
+    { name: 'Departments', path: '/dashboard/departments', icon: <Building size={20} />, adminOrHr: true },
+    { name: 'Designations', path: '/dashboard/designations', icon: <Briefcase size={20} />, adminOrHr: true },
+    { name: 'Subdesignations', path: '/dashboard/subdesignations', icon: <Layers size={20} />, adminOrHr: true },
+    { name: 'Roles', path: '/dashboard/roles', icon: <Shield size={20} />, adminOrHr: true },
+    { name: 'Permissions', path: '/dashboard/permissions', icon: <Key size={20} />, adminOrHr: true },
+    { name: 'Leave Requests', path: '/dashboard/leaves', icon: <CalendarOff size={20} /> },
+    { name: 'Attendance', path: '/dashboard/attendance', icon: <Clock size={20} /> },
+    { name: 'My Profile', path: '/dashboard/profile', icon: <UserCircle size={20} /> },
   ];
 
+  const visibleItems = menuItems.filter((item) => !item.adminOrHr || user?.canEdit);
+
   return (
-    <div className="glass sidebar-container" style={{
-      width: isOpen ? '250px' : '0px',
-      overflow: 'hidden',
-      transition: 'width 0.3s ease',
-      borderRadius: '16px',
-      display: 'flex',
-      flexDirection: 'column'
-    }}>
+    <div
+      className="glass sidebar-container"
+      style={{
+        width: isOpen ? '250px' : '0px',
+        overflow: 'hidden',
+        transition: 'width 0.3s ease',
+        borderRadius: '16px',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       <div style={{ padding: '1.5rem', flex: 1, minWidth: '250px' }}>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }} className="mobile-close-btn">
           <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer' }}>
             <X size={24} />
           </button>
         </div>
-        {menuItems.map(item => {
-          const isActive = currentPath === item.path || (currentPath === '/dashboard/' && item.path === '/dashboard');
+        {visibleItems.map((item) => {
+          const isActive =
+            currentPath === item.path || (currentPath === '/dashboard/' && item.path === '/dashboard');
           return (
-            <Link 
-              key={item.name} 
-              to={item.path} 
+            <Link
+              key={item.name}
+              to={item.path}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -44,9 +68,9 @@ const Sidebar = ({ isOpen, isAdmin, onClose }) => {
                 color: 'white',
                 textDecoration: 'none',
                 borderRadius: '8px',
-                marginBottom: '0.5rem',
+                marginBottom: '0.4rem',
                 background: isActive ? 'rgba(255,255,255,0.2)' : 'transparent',
-                transition: 'background 0.2s'
+                transition: 'background 0.2s',
               }}
               className="nav-link"
             >

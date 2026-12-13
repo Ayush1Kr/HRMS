@@ -1,6 +1,6 @@
 # HRMS Architecture Diagrams
 
-This document visualizes the architecture of the IT4T Solutions HRMS project using detailed diagrams.
+This document visualizes the architecture of the CoreHR HRMS project using detailed diagrams.
 
 ## 1. System Context Diagram
 This diagram shows the high-level flow of data between the user, the frontend, the backend, and the database.

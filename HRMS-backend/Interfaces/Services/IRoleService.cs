@@ -1,16 +1,16 @@
+using HRMS.Api.Dtos;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using HRMS.Api.Dtos;
-using HRMS.Api.Models;
 
 namespace HRMS.Api.Interfaces.Services
 {
     public interface IRoleService
     {
-        Task<IEnumerable<Role>> GetAllAsync();
-        Task<Role?> GetByIdAsync(int id);
+        Task<IEnumerable<RoleResponse>> GetAllAsync();
+        Task<RoleResponse?> GetByIdAsync(int id);
         Task AddAsync(RoleCreateRequest request);
-        Task UpdateAsync(RoleUpdateRequest request);
-        Task DeleteAsync(int id);
+        Task<bool> UpdateAsync(RoleUpdateRequest request);
+        Task<bool> UpdatePermissionsAsync(int roleId, List<int> permissionIds);
+        Task<bool> DeleteAsync(int id);
     }
 }

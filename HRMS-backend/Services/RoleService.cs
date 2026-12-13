@@ -1,11 +1,11 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using HRMS.Api.Dtos;
-using HRMS.Api.Models;
-using HRMS.Api.Repositories;
-
-using HRMS.Api.Interfaces.Services;
 using HRMS.Api.Interfaces.Repositories;
+using HRMS.Api.Interfaces.Services;
+using HRMS.Api.Models;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
 namespace HRMS.Api.Services
 {
     public class RoleService : IRoleService
@@ -17,41 +17,75 @@ namespace HRMS.Api.Services
             _repository = repository;
         }
 
-
-        public async Task<IEnumerable<Role>> GetAllAsync()
+        private static RoleResponse MapToResponse(Role role) => new()
         {
-            return await _repository.GetAllAsync();
+            Id = role.Id,
+            Name = role.Name,
+            Description = role.Description,
+            Permissions = role.RolePermissions
+                .Where(rp => rp.Permission != null)
+                .Select(rp => new PermissionSummaryDto { Id = rp.Permission.Id, Name = rp.Permission.Name })
+                .ToList()
+        };
+
+        public async Task<IEnumerable<RoleResponse>> GetAllAsync()
+        {
+            var roles = await _repository.GetAllAsync();
+            return roles.Select(MapToResponse);
         }
 
-        public async Task<Role?> GetByIdAsync(int id)
+        public async Task<RoleResponse?> GetByIdAsync(int id)
         {
-            return await _repository.GetByIdAsync(id);
+            var role = await _repository.GetByIdAsync(id);
+            return role == null ? null : MapToResponse(role);
         }
 
         public async Task AddAsync(RoleCreateRequest request)
         {
             var entity = new Role
             {
-                Name = request.Name,
-                Description = request.Description
+                Name = request.Name.Trim(),
+                Description = request.Description.Trim()
             };
             await _repository.AddAsync(entity);
         }
 
-        public async Task UpdateAsync(RoleUpdateRequest request)
+        public async Task<bool> UpdateAsync(RoleUpdateRequest request)
         {
             var entity = await _repository.GetByIdAsync(request.Id);
-            if (entity != null)
-            {
-                entity.Name = request.Name;
-                entity.Description = request.Description;
-                await _repository.UpdateAsync(entity);
-            }
+            if (entity == null) return false;
+
+            entity.Name = request.Name.Trim();
+            entity.Description = request.Description.Trim();
+            await _repository.UpdateAsync(entity);
+            return true;
         }
 
-        public async Task DeleteAsync(int id)
+        public async Task<bool> UpdatePermissionsAsync(int roleId, List<int> permissionIds)
         {
+            var entity = await _repository.GetByIdAsync(roleId);
+            if (entity == null) return false;
+
+            entity.RolePermissions.Clear();
+            foreach (var permissionId in permissionIds.Distinct())
+            {
+                entity.RolePermissions.Add(new RolePermission
+                {
+                    RoleId = roleId,
+                    PermissionId = permissionId
+                });
+            }
+
+            await _repository.UpdateAsync(entity);
+            return true;
+        }
+
+        public async Task<bool> DeleteAsync(int id)
+        {
+            var entity = await _repository.GetByIdAsync(id);
+            if (entity == null) return false;
             await _repository.DeleteAsync(id);
+            return true;
         }
     }
 }

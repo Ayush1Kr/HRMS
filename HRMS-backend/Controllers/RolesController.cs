@@ -1,11 +1,9 @@
 using HRMS.Api.Dtos;
-using HRMS.Api.Models;
-using HRMS.Api.Services;
+using HRMS.Api.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;
 
-using HRMS.Api.Interfaces.Services;
 namespace HRMS.Api.Controllers
 {
     [Authorize]
@@ -48,7 +46,17 @@ namespace HRMS.Api.Controllers
         [Authorize(Policy = "Permission:EditRoles")]
         public async Task<IActionResult> Update([FromBody] RoleUpdateRequest request)
         {
-            await _service.UpdateAsync(request);
+            var updated = await _service.UpdateAsync(request);
+            if (!updated) return NotFound();
+            return Ok();
+        }
+
+        [HttpPut("{id}/permissions")]
+        [Authorize(Policy = "Permission:EditRoles")]
+        public async Task<IActionResult> UpdatePermissions(int id, [FromBody] RolePermissionsUpdateRequest request)
+        {
+            var updated = await _service.UpdatePermissionsAsync(id, request.PermissionIds);
+            if (!updated) return NotFound();
             return Ok();
         }
 
@@ -56,7 +64,8 @@ namespace HRMS.Api.Controllers
         [Authorize(Policy = "Permission:DeleteRoles")]
         public async Task<IActionResult> Delete(int id)
         {
-            await _service.DeleteAsync(id);
+            var deleted = await _service.DeleteAsync(id);
+            if (!deleted) return NotFound();
             return Ok();
         }
     }

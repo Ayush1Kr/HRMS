@@ -1,11 +1,10 @@
+using HRMS.Api.Dtos;
+using HRMS.Api.Interfaces.Repositories;
+using HRMS.Api.Interfaces.Services;
+using HRMS.Api.Models;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using HRMS.Api.Dtos;
-using HRMS.Api.Models;
-using HRMS.Api.Repositories;
 
-using HRMS.Api.Interfaces.Services;
-using HRMS.Api.Interfaces.Repositories;
 namespace HRMS.Api.Services
 {
     public class SubdesignationService : ISubdesignationService
@@ -16,7 +15,6 @@ namespace HRMS.Api.Services
         {
             _repository = repository;
         }
-
 
         public async Task<IEnumerable<Subdesignation>> GetAllAsync()
         {
@@ -32,28 +30,31 @@ namespace HRMS.Api.Services
         {
             var entity = new Subdesignation
             {
-                Name = request.Name,
-                Description = request.Description,
+                Name = request.Name.Trim(),
+                Description = request.Description.Trim(),
                 DesignationId = request.DesignationId
             };
             await _repository.AddAsync(entity);
         }
 
-        public async Task UpdateAsync(SubdesignationUpdateRequest request)
+        public async Task<bool> UpdateAsync(SubdesignationUpdateRequest request)
         {
             var entity = await _repository.GetByIdAsync(request.Id);
-            if (entity != null)
-            {
-                entity.Name = request.Name;
-                entity.Description = request.Description;
-                entity.DesignationId = request.DesignationId;
-                await _repository.UpdateAsync(entity);
-            }
+            if (entity == null) return false;
+
+            entity.Name = request.Name.Trim();
+            entity.Description = request.Description.Trim();
+            entity.DesignationId = request.DesignationId;
+            await _repository.UpdateAsync(entity);
+            return true;
         }
 
-        public async Task DeleteAsync(int id)
+        public async Task<bool> DeleteAsync(int id)
         {
+            var entity = await _repository.GetByIdAsync(id);
+            if (entity == null) return false;
             await _repository.DeleteAsync(id);
+            return true;
         }
     }
 }

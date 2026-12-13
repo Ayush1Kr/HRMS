@@ -2,6 +2,8 @@ using HRMS.Api.Authorization;
 using HRMS.Api.Data;
 using HRMS.Api.Interfaces.Repositories;
 using HRMS.Api.Interfaces.Services;
+using HRMS.Api.Repositories;
+using HRMS.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -13,13 +15,17 @@ DotNetEnv.Env.Load();
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllers().AddJsonOptions(x => 
+builder.Services.AddControllers().AddJsonOptions(x =>
     x.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // Configure DB Context
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var connectionString = DotNetEnv.Env.GetString("DB_CONNECTION_STRING");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+}
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(connectionString));
 
@@ -57,23 +63,30 @@ builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler
 builder.Services.AddAuthorization();
 
 // Register Repositories
-builder.Services.AddScoped(typeof(HRMS.Api.Interfaces.Repositories.IGenericRepository<>), typeof(HRMS.Api.Repositories.GenericRepository<>));
-builder.Services.AddScoped<HRMS.Api.Interfaces.Repositories.IUserRepository, HRMS.Api.Repositories.UserRepository>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Repositories.IRoleRepository, HRMS.Api.Repositories.RoleRepository>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Repositories.IDepartmentRepository, HRMS.Api.Repositories.DepartmentRepository>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Repositories.IDesignationRepository, HRMS.Api.Repositories.DesignationRepository>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Repositories.ISubdesignationRepository, HRMS.Api.Repositories.SubdesignationRepository>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Repositories.IPermissionRepository, HRMS.Api.Repositories.PermissionRepository>();
+builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+builder.Services.AddScoped<IDesignationRepository, DesignationRepository>();
+builder.Services.AddScoped<ISubdesignationRepository, SubdesignationRepository>();
+builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
+builder.Services.AddScoped<ILeaveRepository, LeaveRepository>();
+builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
 
 // Register Services
-builder.Services.AddScoped<HRMS.Api.Interfaces.Services.IUserService, HRMS.Api.Services.UserService>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Services.IRoleService, HRMS.Api.Services.RoleService>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Services.IDepartmentService, HRMS.Api.Services.DepartmentService>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Services.IDesignationService, HRMS.Api.Services.DesignationService>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Services.ISubdesignationService, HRMS.Api.Services.SubdesignationService>();
-builder.Services.AddScoped<HRMS.Api.Interfaces.Services.IPermissionService, HRMS.Api.Services.PermissionService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IRoleService, RoleService>();
+builder.Services.AddScoped<IDepartmentService, DepartmentService>();
+builder.Services.AddScoped<IDesignationService, DesignationService>();
+builder.Services.AddScoped<ISubdesignationService, SubdesignationService>();
+builder.Services.AddScoped<IPermissionService, PermissionService>();
+builder.Services.AddScoped<ILeaveService, LeaveService>();
+builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 
 var app = builder.Build();
+
+// Seed default permissions and HR role
+await DbSeeder.SeedAsync(app.Services);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -81,8 +94,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-
-app.UseHttpsRedirection();
+else
+{
+    app.UseHttpsRedirection();
+}
 
 // Use CORS
 app.UseCors(x => x

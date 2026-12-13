@@ -1,6 +1,7 @@
 using HRMS.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using System;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -22,32 +23,33 @@ namespace HRMS.Api.Authorization
             var adminUsername = DotNetEnv.Env.GetString("ADMIN_USERNAME");
 
             // Super admin check
-            if (!string.IsNullOrEmpty(username) && username == adminUsername)
+            if (!string.IsNullOrEmpty(username) && username == adminUsername && context.User.IsInRole("Admin"))
+            {
+                context.Succeed(requirement);
+                return;
+            }
+
+            var roleClaims = context.User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+            if (roleClaims.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase)))
             {
                 context.Succeed(requirement);
                 return;
             }
 
             var userIdClaim = context.User.FindFirst(ClaimTypes.NameIdentifier);
-            if (userIdClaim == null)
+            if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
             {
                 return;
             }
 
-            if (!int.TryParse(userIdClaim.Value, out int userId))
+            if (roleClaims.Any(r => r.Equals("hr", StringComparison.OrdinalIgnoreCase)))
             {
-                return;
-            }
-
-            var roleClaim = context.User.FindFirst(ClaimTypes.Role);
-            if (roleClaim != null && roleClaim.Value.Equals("hr", StringComparison.OrdinalIgnoreCase))
-            {
-                // HR can do everything except delete
-                if (!requirement.Permission.Contains("Delete"))
+                // HR can view, add, edit, and approve, but cannot delete
+                if (!requirement.Permission.Contains("Delete", StringComparison.OrdinalIgnoreCase))
                 {
                     context.Succeed(requirement);
-                    return;
                 }
+                return;
             }
 
             // Check if user has the requested permission through any of their roles

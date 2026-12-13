@@ -1,11 +1,10 @@
+using HRMS.Api.Dtos;
+using HRMS.Api.Interfaces.Repositories;
+using HRMS.Api.Interfaces.Services;
+using HRMS.Api.Models;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using HRMS.Api.Dtos;
-using HRMS.Api.Models;
-using HRMS.Api.Repositories;
 
-using HRMS.Api.Interfaces.Services;
-using HRMS.Api.Interfaces.Repositories;
 namespace HRMS.Api.Services
 {
     public class PermissionService : IPermissionService
@@ -29,24 +28,29 @@ namespace HRMS.Api.Services
 
         public async Task AddAsync(PermissionCreateRequest request)
         {
-            // Mapping logic here (simplified)
-            var entity = new Permission();
+            var entity = new Permission
+            {
+                Name = request.Name.Trim()
+            };
             await _repository.AddAsync(entity);
         }
 
-        public async Task UpdateAsync(PermissionUpdateRequest request)
+        public async Task<bool> UpdateAsync(PermissionUpdateRequest request)
         {
             var entity = await _repository.GetByIdAsync(request.Id);
-            if (entity != null)
-            {
-                // Update logic
-                await _repository.UpdateAsync(entity);
-            }
+            if (entity == null) return false;
+
+            entity.Name = request.Name.Trim();
+            await _repository.UpdateAsync(entity);
+            return true;
         }
 
-        public async Task DeleteAsync(int id)
+        public async Task<bool> DeleteAsync(int id)
         {
+            var entity = await _repository.GetByIdAsync(id);
+            if (entity == null) return false;
             await _repository.DeleteAsync(id);
+            return true;
         }
     }
 }
