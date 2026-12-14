@@ -5,9 +5,10 @@ import { Plus, X, Trash2, Pencil } from 'lucide-react';
 
 const PermissionsPage = () => {
   const { user } = useAuth();
-  const canAdd = user?.hasPermission?.('AddPermissions');
-  const canEdit = user?.hasPermission?.('EditPermissions');
-  const canDelete = user?.hasPermission?.('DeletePermissions');
+  const canManagePermissions = user?.isAdmin === true;
+  const canAdd = canManagePermissions;
+  const canEdit = canManagePermissions;
+  const canDelete = canManagePermissions;
   const showActions = canEdit || canDelete;
 
   const [items, setItems] = useState([]);

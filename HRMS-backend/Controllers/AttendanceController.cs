@@ -15,10 +15,18 @@ namespace HRMS.Api.Controllers
     public class AttendanceController : ControllerBase
     {
         private readonly IAttendanceService _service;
+        private readonly IAuthorizationService _authorizationService;
 
-        public AttendanceController(IAttendanceService service)
+        public AttendanceController(IAttendanceService service, IAuthorizationService authorizationService)
         {
             _service = service;
+            _authorizationService = authorizationService;
+        }
+
+        private async Task<bool> HasPermissionAsync(string permission)
+        {
+            var result = await _authorizationService.AuthorizeAsync(User, $"Permission:{permission}");
+            return result.Succeeded;
         }
 
         private bool IsAdminOrHr()
@@ -38,7 +46,7 @@ namespace HRMS.Api.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            if (IsAdminOrHr())
+            if (IsAdminOrHr() || await HasPermissionAsync("ViewAttendance"))
             {
                 return Ok(await _service.GetAllAsync());
             }

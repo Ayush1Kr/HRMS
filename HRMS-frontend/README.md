@@ -1,16 +1,1 @@
-# React + Vite
-
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+# HRMS Frontend`n`nThis is the React/Vite single-page application for the HRMS system. It provides the landing page, login flow, dashboard, user and organization management, roles, permissions, leave requests, attendance, and profile screens.`n`n## Local development`n`n1. Install Node.js 20 or later.`n2. Install dependencies with `npm install`.`n3. Copy `.env.example` to `.env` and set `VITE_API_URL` to the backend API URL.`n4. Start the development server with `npm run dev`.`n`n## Validation and production build`n`n- `npm run lint` checks the source code with Oxlint.`n- `npm run build` creates the production bundle.`n- `npm run preview` serves the production bundle locally.`n`nThe API enforces authentication and permissions. Frontend permission checks only control navigation and usability; they must not be treated as a security boundary.

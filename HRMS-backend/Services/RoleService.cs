@@ -66,14 +66,29 @@ namespace HRMS.Api.Services
             var entity = await _repository.GetByIdAsync(roleId);
             if (entity == null) return false;
 
-            entity.RolePermissions.Clear();
-            foreach (var permissionId in permissionIds.Distinct())
+            var targetIds = permissionIds.Distinct().ToHashSet();
+
+            var toRemove = entity.RolePermissions
+                .Where(rp => !targetIds.Contains(rp.PermissionId))
+                .ToList();
+            foreach (var rp in toRemove)
             {
-                entity.RolePermissions.Add(new RolePermission
+                entity.RolePermissions.Remove(rp);
+            }
+
+            var existingIds = entity.RolePermissions
+                .Select(rp => rp.PermissionId)
+                .ToHashSet();
+            foreach (var permissionId in targetIds)
+            {
+                if (!existingIds.Contains(permissionId))
                 {
-                    RoleId = roleId,
-                    PermissionId = permissionId
-                });
+                    entity.RolePermissions.Add(new RolePermission
+                    {
+                        RoleId = roleId,
+                        PermissionId = permissionId
+                    });
+                }
             }
 
             await _repository.UpdateAsync(entity);

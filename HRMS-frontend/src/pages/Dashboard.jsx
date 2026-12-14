@@ -15,15 +15,16 @@ import LeavesPage from './LeavesPage';
 import AttendancePage from './AttendancePage';
 import ProfilePage from './ProfilePage';
 
-const RequirePermission = ({ permission, children }) => {
+const RequirePermission = ({ permission, adminOnly = false, children }) => {
   const { user } = useAuth();
-  if (permission && !user?.hasPermission?.(permission)) {
+  if ((adminOnly && !user?.isAdmin) || (permission && !user?.hasPermission?.(permission))) {
+    const requiredAccess = adminOnly ? 'Administrator access' : `the required permission (${permission})`;
     return (
       <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
         <Lock size={40} style={{ color: '#f87171', marginBottom: '1rem' }} />
         <h2 style={{ marginBottom: '0.5rem' }}>Access Denied</h2>
         <p style={{ opacity: 0.75, marginBottom: '1.5rem' }}>
-          You do not have the required permission ({permission}) to view this section.
+          You do not have {requiredAccess} to view this section.
         </p>
         <Link to="/dashboard">
           <button className="btn-primary">Return to Overview</button>
@@ -287,7 +288,7 @@ const Dashboard = () => {
             <Route
               path="permissions"
               element={
-                <RequirePermission permission="ViewPermissions">
+                <RequirePermission adminOnly>
                   <PermissionsPage />
                 </RequirePermission>
               }

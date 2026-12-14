@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace HRMS.Api.Controllers
 {
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [ApiController]
     [Route("api/[controller]")]
     public class PermissionsController : ControllerBase
@@ -19,14 +19,12 @@ namespace HRMS.Api.Controllers
         }
 
         [HttpGet]
-        [Authorize(Policy = "Permission:ViewPermissions")]
         public async Task<IActionResult> GetAll()
         {
             return Ok(await _service.GetAllAsync());
         }
 
         [HttpGet("{id}")]
-        [Authorize(Policy = "Permission:ViewPermissions")]
         public async Task<IActionResult> GetById(int id)
         {
             var result = await _service.GetByIdAsync(id);
@@ -35,7 +33,6 @@ namespace HRMS.Api.Controllers
         }
 
         [HttpPost]
-        [Authorize(Policy = "Permission:AddPermissions")]
         public async Task<IActionResult> Create([FromBody] PermissionCreateRequest request)
         {
             await _service.AddAsync(request);
@@ -43,7 +40,6 @@ namespace HRMS.Api.Controllers
         }
 
         [HttpPut]
-        [Authorize(Policy = "Permission:EditPermissions")]
         public async Task<IActionResult> Update([FromBody] PermissionUpdateRequest request)
         {
             var updated = await _service.UpdateAsync(request);
@@ -52,7 +48,6 @@ namespace HRMS.Api.Controllers
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Policy = "Permission:DeletePermissions")]
         public async Task<IActionResult> Delete(int id)
         {
             var deleted = await _service.DeleteAsync(id);

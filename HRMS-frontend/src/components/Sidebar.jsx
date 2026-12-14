@@ -27,13 +27,16 @@ const Sidebar = ({ isOpen, onClose }) => {
     { name: 'Designations', path: '/dashboard/designations', icon: <Briefcase size={20} />, permission: 'ViewDesignations' },
     { name: 'Subdesignations', path: '/dashboard/subdesignations', icon: <Layers size={20} />, permission: 'ViewSubdesignations' },
     { name: 'Roles', path: '/dashboard/roles', icon: <Shield size={20} />, permission: 'ViewRoles' },
-    { name: 'Permissions', path: '/dashboard/permissions', icon: <Key size={20} />, permission: 'ViewPermissions' },
+    { name: 'Permissions', path: '/dashboard/permissions', icon: <Key size={20} />, adminOnly: true },
     { name: 'Leave Requests', path: '/dashboard/leaves', icon: <CalendarOff size={20} /> },
     { name: 'Attendance', path: '/dashboard/attendance', icon: <Clock size={20} /> },
     { name: 'My Profile', path: '/dashboard/profile', icon: <UserCircle size={20} /> },
   ];
 
-  const visibleItems = menuItems.filter((item) => !item.permission || user?.hasPermission?.(item.permission));
+  const visibleItems = menuItems.filter((item) =>
+    (!item.permission || user?.hasPermission?.(item.permission)) &&
+    (!item.adminOnly || user?.isAdmin)
+  );
 
   return (
     <div

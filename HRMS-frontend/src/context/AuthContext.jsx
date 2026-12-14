@@ -20,7 +20,10 @@ const buildUserState = (token, role, rolesInput, permissionsInput = []) => {
   const isHr = normalizedRoles.includes('hr');
   const userIdClaim = decoded.nameid || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
   const usernameClaim = decoded.unique_name || decoded.name || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || 'User';
-  const permissions = Array.isArray(permissionsInput) ? permissionsInput : [];
+  const permissions = (Array.isArray(permissionsInput) ? permissionsInput : [])
+    .filter((permission) =>
+      isAdmin || !permission.toLowerCase().endsWith('permissions')
+    );
 
   const hasPermission = (permission) => {
     if (!permission) return true;

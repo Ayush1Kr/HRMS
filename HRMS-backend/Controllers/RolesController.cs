@@ -52,7 +52,7 @@ namespace HRMS.Api.Controllers
         }
 
         [HttpPut("{id}/permissions")]
-        [Authorize(Policy = "Permission:EditRoles")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdatePermissions(int id, [FromBody] RolePermissionsUpdateRequest request)
         {
             var updated = await _service.UpdatePermissionsAsync(id, request.PermissionIds);

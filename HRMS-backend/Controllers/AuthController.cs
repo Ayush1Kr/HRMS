@@ -103,7 +103,8 @@ namespace HRMS.Api.Controllers
                 {
                     permissions = await _context.Permissions
                         .Select(p => p.Name)
-                        .Where(name => !name.Contains("Delete"))
+                         .Where(name => !name.ToLower().Contains("delete") &&
+                                        !name.ToLower().EndsWith("permissions"))
                         .ToListAsync();
                 }
                 else
@@ -111,7 +112,7 @@ namespace HRMS.Api.Controllers
                     permissions = user.UserRoles
                         .Where(ur => ur.Role != null)
                         .SelectMany(ur => ur.Role.RolePermissions)
-                        .Where(rp => rp.Permission != null)
+                        .Where(rp => rp.Permission != null && !rp.Permission.Name.EndsWith("Permissions", StringComparison.OrdinalIgnoreCase))
                         .Select(rp => rp.Permission.Name)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToList();

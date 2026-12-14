@@ -15,10 +15,18 @@ namespace HRMS.Api.Controllers
     public class LeavesController : ControllerBase
     {
         private readonly ILeaveService _service;
+        private readonly IAuthorizationService _authorizationService;
 
-        public LeavesController(ILeaveService service)
+        public LeavesController(ILeaveService service, IAuthorizationService authorizationService)
         {
             _service = service;
+            _authorizationService = authorizationService;
+        }
+
+        private async Task<bool> HasPermissionAsync(string permission)
+        {
+            var result = await _authorizationService.AuthorizeAsync(User, $"Permission:{permission}");
+            return result.Succeeded;
         }
 
         private bool IsAdminOrHr()
@@ -44,7 +52,7 @@ namespace HRMS.Api.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] string? status = null)
         {
-            if (IsAdminOrHr())
+            if (IsAdminOrHr() || await HasPermissionAsync("ViewLeaves"))
             {
                 return Ok(await _service.GetAllAsync(status));
             }
@@ -60,7 +68,8 @@ namespace HRMS.Api.Controllers
         {
             var targetYear = year ?? DateTime.UtcNow.Year;
             var currentUserId = GetCurrentUserId();
-            int? targetUserId = IsAdminOrHr() && userId.HasValue ? userId : currentUserId;
+            var canViewAll = IsAdminOrHr() || await HasPermissionAsync("ViewLeaves");
+            int? targetUserId = canViewAll && userId.HasValue ? userId : currentUserId;
 
             if (!targetUserId.HasValue)
             {
@@ -76,7 +85,7 @@ namespace HRMS.Api.Controllers
             var leave = await _service.GetByIdAsync(id);
             if (leave == null) return NotFound();
 
-            if (!IsAdminOrHr() && leave.UserId != GetCurrentUserId())
+            if (!IsAdminOrHr() && !await HasPermissionAsync("ViewLeaves") && leave.UserId != GetCurrentUserId())
             {
                 return Forbid();
             }
@@ -89,8 +98,9 @@ namespace HRMS.Api.Controllers
         {
             var currentUserId = GetCurrentUserId();
             int targetUserId;
+            var canAddForOthers = IsAdminOrHr() || await HasPermissionAsync("AddLeaves");
 
-            if (IsAdminOrHr() && request.UserId.HasValue && request.UserId.Value > 0)
+            if (canAddForOthers && request.UserId.HasValue && request.UserId.Value > 0)
             {
                 targetUserId = request.UserId.Value;
             }
@@ -113,7 +123,8 @@ namespace HRMS.Api.Controllers
             var existing = await _service.GetByIdAsync(request.Id);
             if (existing == null) return NotFound();
 
-            if (!IsAdminOrHr())
+            var canEditOthers = IsAdminOrHr() || await HasPermissionAsync("EditLeaves");
+            if (!canEditOthers)
             {
                 if (existing.UserId != GetCurrentUserId()) return Forbid();
                 if (!existing.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
@@ -149,7 +160,8 @@ namespace HRMS.Api.Controllers
             var existing = await _service.GetByIdAsync(id);
             if (existing == null) return NotFound();
 
-            if (!IsAdmin())
+            var canDeleteAny = IsAdmin() || await HasPermissionAsync("DeleteLeaves");
+            if (!canDeleteAny)
             {
                 if (existing.UserId != GetCurrentUserId() || !existing.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
                 {

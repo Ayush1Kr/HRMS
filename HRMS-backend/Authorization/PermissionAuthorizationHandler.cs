@@ -22,6 +22,8 @@ namespace HRMS.Api.Authorization
 
         protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
         {
+            var requestedPermission = requirement.Permission.Trim();
+            var isPermissionManagement = requestedPermission.EndsWith("Permissions", StringComparison.OrdinalIgnoreCase);
             var username = context.User.Identity?.Name;
             var adminUsername = _configuration["ADMIN_USERNAME"] ?? Environment.GetEnvironmentVariable("ADMIN_USERNAME");
 
@@ -39,6 +41,12 @@ namespace HRMS.Api.Authorization
                 return;
             }
 
+            // Permission definitions and role-permission assignments are system administration functions.
+            if (isPermissionManagement)
+            {
+                return;
+            }
+
             var userIdClaim = context.User.FindFirst(ClaimTypes.NameIdentifier);
             if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
             {
@@ -47,8 +55,8 @@ namespace HRMS.Api.Authorization
 
             if (roleClaims.Any(r => r.Equals("hr", StringComparison.OrdinalIgnoreCase)))
             {
-                // HR can view, add, edit, and approve, but cannot delete
-                if (!requirement.Permission.Contains("Delete", StringComparison.OrdinalIgnoreCase))
+                // HR can view, add, edit, and approve, except Delete actions and Permission management
+                if (!requestedPermission.Contains("Delete", StringComparison.OrdinalIgnoreCase))
                 {
                     context.Succeed(requirement);
                 }
@@ -59,7 +67,7 @@ namespace HRMS.Api.Authorization
             var hasPermission = await _dbContext.UserRoles
                 .Where(ur => ur.UserId == userId)
                 .SelectMany(ur => ur.Role.RolePermissions)
-                .AnyAsync(rp => rp.Permission.Name == requirement.Permission);
+                .AnyAsync(rp => rp.Permission.Name.ToLower() == requestedPermission.ToLower());
 
             if (hasPermission)
             {

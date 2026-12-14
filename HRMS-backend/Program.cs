@@ -58,7 +58,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
-    options.RequireHttpsMetadata = false;
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
     options.SaveToken = true;
     options.TokenValidationParameters = new TokenValidationParameters
     {
@@ -165,7 +165,12 @@ app.UseExceptionHandler(errorApp =>
         if (exception is InvalidOperationException || exception is ArgumentException)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { message = exception.Message });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                message = app.Environment.IsDevelopment()
+                    ? exception.Message
+                    : "The request could not be completed."
+            });
             return;
         }
 

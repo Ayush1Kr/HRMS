@@ -8,7 +8,7 @@ const RolesPage = () => {
   const canAdd = user?.hasPermission?.('AddRoles');
   const canEdit = user?.hasPermission?.('EditRoles');
   const canDelete = user?.hasPermission?.('DeleteRoles');
-  const canViewPermissions = user?.hasPermission?.('ViewPermissions');
+  const canViewPermissions = user?.isAdmin === true;
   const showActions = canEdit || canDelete;
 
   const [roles, setRoles] = useState([]);

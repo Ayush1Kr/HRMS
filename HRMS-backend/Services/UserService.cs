@@ -39,7 +39,9 @@ namespace HRMS.Api.Services
                 var allPerms = await _permissionRepository.GetAllAsync();
                 return allPerms
                     .Select(p => p.Name)
-                    .Where(name => !name.Contains("Delete", StringComparison.OrdinalIgnoreCase))
+                    .Where(name =>
+                        !name.Contains("Delete", StringComparison.OrdinalIgnoreCase) &&
+                        !name.EndsWith("Permissions", StringComparison.OrdinalIgnoreCase))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
             }
@@ -47,7 +49,7 @@ namespace HRMS.Api.Services
             return user.UserRoles
                 .Where(ur => ur.Role != null)
                 .SelectMany(ur => ur.Role.RolePermissions)
-                .Where(rp => rp.Permission != null)
+                .Where(rp => rp.Permission != null && !rp.Permission.Name.EndsWith("Permissions", StringComparison.OrdinalIgnoreCase))
                 .Select(rp => rp.Permission.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -171,12 +173,23 @@ namespace HRMS.Api.Services
 
             if (request.RoleId.HasValue)
             {
-                entity.UserRoles.Clear();
-                entity.UserRoles.Add(new UserRole { RoleId = request.RoleId.Value, UserId = entity.Id });
+                var targetRoleId = request.RoleId.Value;
+                var toRemove = entity.UserRoles.Where(ur => ur.RoleId != targetRoleId).ToList();
+                foreach (var ur in toRemove)
+                {
+                    entity.UserRoles.Remove(ur);
+                }
+                if (!entity.UserRoles.Any(ur => ur.RoleId == targetRoleId))
+                {
+                    entity.UserRoles.Add(new UserRole { RoleId = targetRoleId, UserId = entity.Id });
+                }
             }
             else
             {
-                entity.UserRoles.Clear();
+                foreach (var ur in entity.UserRoles.ToList())
+                {
+                    entity.UserRoles.Remove(ur);
+                }
             }
 
             await _repository.UpdateAsync(entity);

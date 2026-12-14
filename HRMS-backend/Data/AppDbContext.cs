@@ -79,13 +79,13 @@ namespace HRMS.Api.Data
                 .HasOne(lr => lr.User)
                 .WithMany()
                 .HasForeignKey(lr => lr.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<AttendanceRecord>()
                 .HasOne(ar => ar.User)
                 .WithMany()
                 .HasForeignKey(ar => ar.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<AttendanceRecord>()
                 .Property(ar => ar.Date)
