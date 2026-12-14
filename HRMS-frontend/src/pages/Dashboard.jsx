@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
-import { Menu, Clock, CalendarOff, Users, Building, Shield } from 'lucide-react';
+import { Menu, Clock, CalendarOff, Users, Building, Shield, Lock } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import api from '../api/client';
 
@@ -14,6 +14,25 @@ import PermissionsPage from './PermissionsPage';
 import LeavesPage from './LeavesPage';
 import AttendancePage from './AttendancePage';
 import ProfilePage from './ProfilePage';
+
+const RequirePermission = ({ permission, children }) => {
+  const { user } = useAuth();
+  if (permission && !user?.hasPermission?.(permission)) {
+    return (
+      <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+        <Lock size={40} style={{ color: '#f87171', marginBottom: '1rem' }} />
+        <h2 style={{ marginBottom: '0.5rem' }}>Access Denied</h2>
+        <p style={{ opacity: 0.75, marginBottom: '1.5rem' }}>
+          You do not have the required permission ({permission}) to view this section.
+        </p>
+        <Link to="/dashboard">
+          <button className="btn-primary">Return to Overview</button>
+        </Link>
+      </div>
+    );
+  }
+  return children;
+};
 
 const DashboardHome = () => {
   const { user } = useAuth();
@@ -28,18 +47,24 @@ const DashboardHome = () => {
   const [todayRecord, setTodayRecord] = useState(null);
   const [actionMessage, setActionMessage] = useState('');
 
+  const canViewUsers = user?.hasPermission?.('ViewUsers');
+  const canViewDepartments = user?.hasPermission?.('ViewDepartments');
+  const canViewRoles = user?.hasPermission?.('ViewRoles');
+
   const fetchStats = useCallback(async () => {
     if (!user?.token) return;
     try {
       const todayIso = new Date().toISOString().slice(0, 10);
-      const requests = [api.get('/leaves'), api.get('/attendance')];
-      if (user.canEdit) {
-        requests.push(api.get('/users'), api.get('/departments'), api.get('/roles'));
-      }
+      const [leavesRes, attRes, usersRes, deptsRes, rolesRes] = await Promise.all([
+        api.get('/leaves'),
+        api.get('/attendance'),
+        canViewUsers ? api.get('/users') : Promise.resolve(null),
+        canViewDepartments ? api.get('/departments') : Promise.resolve(null),
+        canViewRoles ? api.get('/roles') : Promise.resolve(null),
+      ]);
 
-      const results = await Promise.all(requests);
-      const leaves = results[0].data || [];
-      const attendance = results[1].data || [];
+      const leaves = leavesRes.data || [];
+      const attendance = attRes.data || [];
 
       const pendingLeaves = leaves.filter((l) => l.status === 'Pending').length;
       const presentToday = attendance.filter(
@@ -53,39 +78,34 @@ const DashboardHome = () => {
         setTodayRecord(mine || null);
       }
 
-      if (user.canEdit) {
-        const usersList = results[2].data || [];
-        const deptsList = results[3].data || [];
-        const rolesList = results[4].data || [];
+      const usersList = usersRes?.data || [];
+      const deptsList = deptsRes?.data || [];
+      const rolesList = rolesRes?.data || [];
 
-        const counts = deptsList.map((d) => ({
-          name: d.name,
-          count: usersList.filter((u) => u.departmentId === d.id).length,
-        }));
-        setDepartmentBreakdown(counts);
-
-        setStats({
-          users: usersList.length,
-          departments: deptsList.length,
-          roles: rolesList.length,
-          pendingLeaves,
-          presentToday,
-        });
-      } else {
-        setStats((prev) => ({
-          ...prev,
-          pendingLeaves,
-          presentToday,
-        }));
+      if (usersRes && deptsRes) {
+        setDepartmentBreakdown(
+          deptsList.map((d) => ({
+            name: d.name,
+            count: usersList.filter((u) => u.departmentId === d.id).length,
+          }))
+        );
       }
+
+      setStats({
+        users: usersList.length,
+        departments: deptsList.length,
+        roles: rolesList.length,
+        pendingLeaves,
+        presentToday,
+      });
     } catch (err) {
       console.error('Error fetching dashboard stats', err);
     }
-  }, [user]);
+  }, [user, canViewUsers, canViewDepartments, canViewRoles]);
 
   useEffect(() => {
     fetchStats();
-    const timer = setInterval(fetchStats, 10000);
+    const timer = setInterval(fetchStats, 15000);
     return () => clearInterval(timer);
   }, [fetchStats]);
 
@@ -151,24 +171,26 @@ const DashboardHome = () => {
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
-        {user?.canEdit && (
-          <>
-            <div className="glass-card" style={{ textAlign: 'center' }}>
-              <Users size={24} style={{ color: '#a78bfa', marginBottom: '0.5rem' }} />
-              <h3>Total Users</h3>
-              <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.5rem' }}>{stats.users}</div>
-            </div>
-            <div className="glass-card" style={{ textAlign: 'center' }}>
-              <Building size={24} style={{ color: '#a78bfa', marginBottom: '0.5rem' }} />
-              <h3>Departments</h3>
-              <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.5rem' }}>{stats.departments}</div>
-            </div>
-            <div className="glass-card" style={{ textAlign: 'center' }}>
-              <Shield size={24} style={{ color: '#a78bfa', marginBottom: '0.5rem' }} />
-              <h3>Roles</h3>
-              <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.5rem' }}>{stats.roles}</div>
-            </div>
-          </>
+        {canViewUsers && (
+          <div className="glass-card" style={{ textAlign: 'center' }}>
+            <Users size={24} style={{ color: '#a78bfa', marginBottom: '0.5rem' }} />
+            <h3>Total Users</h3>
+            <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.5rem' }}>{stats.users}</div>
+          </div>
+        )}
+        {canViewDepartments && (
+          <div className="glass-card" style={{ textAlign: 'center' }}>
+            <Building size={24} style={{ color: '#a78bfa', marginBottom: '0.5rem' }} />
+            <h3>Departments</h3>
+            <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.5rem' }}>{stats.departments}</div>
+          </div>
+        )}
+        {canViewRoles && (
+          <div className="glass-card" style={{ textAlign: 'center' }}>
+            <Shield size={24} style={{ color: '#a78bfa', marginBottom: '0.5rem' }} />
+            <h3>Roles</h3>
+            <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.5rem' }}>{stats.roles}</div>
+          </div>
         )}
         <div className="glass-card" style={{ textAlign: 'center' }}>
           <CalendarOff size={24} style={{ color: '#fbbf24', marginBottom: '0.5rem' }} />
@@ -182,7 +204,7 @@ const DashboardHome = () => {
         </div>
       </div>
 
-      {user?.canEdit && departmentBreakdown.length > 0 && (
+      {canViewUsers && canViewDepartments && departmentBreakdown.length > 0 && (
         <div className="glass-card" style={{ padding: '1.5rem' }}>
           <h3 style={{ marginBottom: '1rem' }}>Headcount by Department</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
@@ -222,12 +244,54 @@ const Dashboard = () => {
         <div className="glass-card" style={{ minHeight: '600px' }}>
           <Routes>
             <Route path="/" element={<DashboardHome />} />
-            <Route path="users" element={<UsersPage />} />
-            <Route path="departments" element={<DepartmentsPage />} />
-            <Route path="designations" element={<DesignationsPage />} />
-            <Route path="subdesignations" element={<SubdesignationsPage />} />
-            <Route path="roles" element={<RolesPage />} />
-            <Route path="permissions" element={<PermissionsPage />} />
+            <Route
+              path="users"
+              element={
+                <RequirePermission permission="ViewUsers">
+                  <UsersPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="departments"
+              element={
+                <RequirePermission permission="ViewDepartments">
+                  <DepartmentsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="designations"
+              element={
+                <RequirePermission permission="ViewDesignations">
+                  <DesignationsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="subdesignations"
+              element={
+                <RequirePermission permission="ViewSubdesignations">
+                  <SubdesignationsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="roles"
+              element={
+                <RequirePermission permission="ViewRoles">
+                  <RolesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="permissions"
+              element={
+                <RequirePermission permission="ViewPermissions">
+                  <PermissionsPage />
+                </RequirePermission>
+              }
+            />
             <Route path="leaves" element={<LeavesPage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="profile" element={<ProfilePage />} />

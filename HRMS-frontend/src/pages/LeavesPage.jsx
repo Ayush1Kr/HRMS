@@ -21,9 +21,11 @@ const statusColors = {
 const LeavesPage = () => {
   const { user } = useAuth();
   const isAdmin = user?.isAdmin;
-  const canEdit = user?.canEdit;
+  const canApprove = user?.hasPermission?.('ApproveLeaves');
+  const canViewUsers = user?.hasPermission?.('ViewUsers');
 
   const [leaves, setLeaves] = useState([]);
+  const [balances, setBalances] = useState([]);
   const [users, setUsers] = useState([]);
   const [statusFilter, setStatusFilter] = useState('All');
   const [showForm, setShowForm] = useState(false);
@@ -36,19 +38,20 @@ const LeavesPage = () => {
 
   const fetchData = useCallback(async () => {
     try {
-      const requests = [api.get('/leaves')];
-      if (canEdit) {
-        requests.push(api.get('/users'));
-      }
-      const results = await Promise.all(requests);
-      setLeaves(results[0].data);
-      if (results[1]) {
-        setUsers(results[1].data);
+      const [leavesRes, balRes, usersRes] = await Promise.all([
+        api.get('/leaves'),
+        user?.userId ? api.get('/leaves/balance') : Promise.resolve({ data: [] }),
+        canViewUsers ? api.get('/users') : Promise.resolve(null),
+      ]);
+      setLeaves(leavesRes.data);
+      setBalances(balRes.data || []);
+      if (usersRes) {
+        setUsers(usersRes.data);
       }
     } catch (err) {
       console.error(err);
     }
-  }, [canEdit]);
+  }, [canViewUsers, user?.userId]);
 
   useEffect(() => {
     fetchData();
@@ -94,7 +97,7 @@ const LeavesPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Error updating leave status');
+      alert(err.response?.data?.message || 'Error updating leave status');
     }
   };
 
@@ -159,6 +162,20 @@ const LeavesPage = () => {
         </div>
       </div>
 
+      {balances.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+          {balances.map((b) => (
+            <div key={b.leaveType} className="glass" style={{ padding: '1rem', borderRadius: '10px' }}>
+              <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>{b.leaveType} Leave</div>
+              <div style={{ fontSize: '1.4rem', fontWeight: 'bold', color: '#a78bfa', margin: '0.25rem 0' }}>
+                {b.remainingDays} <span style={{ fontSize: '0.85rem', fontWeight: 'normal', opacity: 0.7 }}>/ {b.allocatedDays} days left</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', opacity: 0.7 }}>Used / Pending: {b.usedDays}d</div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
@@ -177,7 +194,7 @@ const LeavesPage = () => {
           <tbody>
             {filteredLeaves.map((l) => {
               const badge = statusColors[l.status] || statusColors.Pending;
-              const canUserEdit = canEdit || (l.userId === user?.userId && l.status === 'Pending');
+              const canUserEdit = user?.canEdit || (l.userId === user?.userId && l.status === 'Pending');
               const canUserDelete = isAdmin || (l.userId === user?.userId && l.status === 'Pending');
               return (
                 <tr key={l.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
@@ -203,7 +220,7 @@ const LeavesPage = () => {
                         <Pencil size={17} />
                       </button>
                     )}
-                    {canEdit && (
+                    {canApprove && (
                       <>
                         <button onClick={() => openReview(l, 'Approved')} style={{ background: 'transparent', border: 'none', color: '#34d399', cursor: 'pointer' }} title="Approve">
                           <Check size={18} />
@@ -241,7 +258,7 @@ const LeavesPage = () => {
               </button>
             </div>
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {!isEditing && canEdit && (
+              {!isEditing && user?.canEdit && (
                 <div>
                   <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Employee</label>
                   <select className="input-field" required value={formData.userId} onChange={(e) => setFormData({ ...formData, userId: e.target.value })}>

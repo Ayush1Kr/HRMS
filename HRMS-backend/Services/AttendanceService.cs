@@ -18,6 +18,14 @@ namespace HRMS.Api.Services
             _repository = repository;
         }
 
+        private static double? ComputeWorkedHours(DateTime? checkIn, DateTime? checkOut)
+        {
+            if (!checkIn.HasValue || !checkOut.HasValue) return null;
+            var diff = checkOut.Value - checkIn.Value;
+            if (diff.TotalMinutes < 0) return null;
+            return Math.Round(diff.TotalHours, 2);
+        }
+
         private static AttendanceResponse MapToResponse(AttendanceRecord record) => new()
         {
             Id = record.Id,
@@ -28,6 +36,7 @@ namespace HRMS.Api.Services
             Date = record.Date,
             CheckInTime = record.CheckInTime,
             CheckOutTime = record.CheckOutTime,
+            WorkedHours = ComputeWorkedHours(record.CheckInTime, record.CheckOutTime),
             Status = record.Status,
             Notes = record.Notes
         };

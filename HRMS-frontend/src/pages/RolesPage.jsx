@@ -5,8 +5,11 @@ import { Plus, X, Trash2, Pencil, Key } from 'lucide-react';
 
 const RolesPage = () => {
   const { user } = useAuth();
-  const isAdmin = user?.isAdmin;
-  const canEdit = user?.canEdit;
+  const canAdd = user?.hasPermission?.('AddRoles');
+  const canEdit = user?.hasPermission?.('EditRoles');
+  const canDelete = user?.hasPermission?.('DeleteRoles');
+  const canViewPermissions = user?.hasPermission?.('ViewPermissions');
+  const showActions = canEdit || canDelete;
 
   const [roles, setRoles] = useState([]);
   const [allPermissions, setAllPermissions] = useState([]);
@@ -21,14 +24,14 @@ const RolesPage = () => {
     try {
       const [rRes, pRes] = await Promise.all([
         api.get('/roles'),
-        api.get('/permissions'),
+        canViewPermissions ? api.get('/permissions') : Promise.resolve({ data: [] }),
       ]);
       setRoles(rRes.data);
-      setAllPermissions(pRes.data);
+      setAllPermissions(pRes.data || []);
     } catch (err) {
       console.error(err);
     }
-  }, []);
+  }, [canViewPermissions]);
 
   useEffect(() => {
     fetchRoles();
@@ -65,7 +68,7 @@ const RolesPage = () => {
       fetchRoles();
     } catch (err) {
       console.error(err);
-      alert('Error updating role permissions');
+      alert(err.response?.data?.message || 'Error updating role permissions');
     }
   };
 
@@ -76,7 +79,7 @@ const RolesPage = () => {
       fetchRoles();
     } catch (err) {
       console.error(err);
-      alert('Error deleting role');
+      alert(err.response?.data?.message || 'Error deleting role');
     }
   };
 
@@ -93,7 +96,7 @@ const RolesPage = () => {
       fetchRoles();
     } catch (err) {
       console.error(err);
-      alert(isEditing ? 'Error updating role' : 'Error adding role');
+      alert(err.response?.data?.message || (isEditing ? 'Error updating role' : 'Error adding role'));
     }
   };
 
@@ -101,7 +104,7 @@ const RolesPage = () => {
     <div style={{ position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h2>Roles Management</h2>
-        {canEdit && (
+        {canAdd && (
           <button className="btn-primary" onClick={openAdd} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem' }}>
             <Plus size={18} /> Add Role
           </button>
@@ -116,7 +119,7 @@ const RolesPage = () => {
               <th style={{ padding: '1rem' }}>Name</th>
               <th style={{ padding: '1rem' }}>Description</th>
               <th style={{ padding: '1rem' }}>Permissions</th>
-              {canEdit && <th style={{ padding: '1rem', width: '150px' }}>Actions</th>}
+              {showActions && <th style={{ padding: '1rem', width: '150px' }}>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -130,15 +133,21 @@ const RolesPage = () => {
                     {r.permissions?.length || 0} assigned
                   </span>
                 </td>
-                {canEdit && (
+                {showActions && (
                   <td style={{ padding: '1rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                    <button onClick={() => openEdit(r)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit Role">
-                      <Pencil size={18} />
-                    </button>
-                    <button onClick={() => openPermissionsModal(r)} style={{ background: 'transparent', border: 'none', color: '#fbbf24', cursor: 'pointer' }} title="Manage Permissions">
-                      <Key size={18} />
-                    </button>
-                    {isAdmin && (
+                    {canEdit && (
+                      <>
+                        <button onClick={() => openEdit(r)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit Role">
+                          <Pencil size={18} />
+                        </button>
+                        {canViewPermissions && (
+                          <button onClick={() => openPermissionsModal(r)} style={{ background: 'transparent', border: 'none', color: '#fbbf24', cursor: 'pointer' }} title="Manage Permissions">
+                            <Key size={18} />
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {canDelete && (
                       <button onClick={() => handleDelete(r.id)} style={{ background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }} title="Delete">
                         <Trash2 size={18} />
                       </button>
@@ -149,7 +158,7 @@ const RolesPage = () => {
             ))}
             {roles.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? '5' : '4'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>No roles found</td>
+                <td colSpan={showActions ? '5' : '4'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>No roles found</td>
               </tr>
             )}
           </tbody>

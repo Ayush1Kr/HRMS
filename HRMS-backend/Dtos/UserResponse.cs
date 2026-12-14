@@ -18,6 +18,7 @@ namespace HRMS.Api.Dtos
         public DateTime? DateOfBirth { get; set; }
         public string Email { get; set; } = string.Empty;
         public string PhoneNumber { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
         public int? DepartmentId { get; set; }
         public string? DepartmentName { get; set; }
         public int? DesignationId { get; set; }
@@ -27,5 +28,11 @@ namespace HRMS.Api.Dtos
         public int? RoleId { get; set; }
         public string? RoleName { get; set; }
         public List<RoleSummaryDto> Roles { get; set; } = new();
+        public List<string> Permissions { get; set; } = new();
+    }
+
+    public class UserStatusUpdateRequest
+    {
+        public bool IsActive { get; set; }
     }
 }

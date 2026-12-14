@@ -22,18 +22,18 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   const menuItems = [
     { name: 'Overview', path: '/dashboard', icon: <LayoutDashboard size={20} /> },
-    { name: 'Users', path: '/dashboard/users', icon: <Users size={20} />, adminOrHr: true },
-    { name: 'Departments', path: '/dashboard/departments', icon: <Building size={20} />, adminOrHr: true },
-    { name: 'Designations', path: '/dashboard/designations', icon: <Briefcase size={20} />, adminOrHr: true },
-    { name: 'Subdesignations', path: '/dashboard/subdesignations', icon: <Layers size={20} />, adminOrHr: true },
-    { name: 'Roles', path: '/dashboard/roles', icon: <Shield size={20} />, adminOrHr: true },
-    { name: 'Permissions', path: '/dashboard/permissions', icon: <Key size={20} />, adminOrHr: true },
+    { name: 'Users', path: '/dashboard/users', icon: <Users size={20} />, permission: 'ViewUsers' },
+    { name: 'Departments', path: '/dashboard/departments', icon: <Building size={20} />, permission: 'ViewDepartments' },
+    { name: 'Designations', path: '/dashboard/designations', icon: <Briefcase size={20} />, permission: 'ViewDesignations' },
+    { name: 'Subdesignations', path: '/dashboard/subdesignations', icon: <Layers size={20} />, permission: 'ViewSubdesignations' },
+    { name: 'Roles', path: '/dashboard/roles', icon: <Shield size={20} />, permission: 'ViewRoles' },
+    { name: 'Permissions', path: '/dashboard/permissions', icon: <Key size={20} />, permission: 'ViewPermissions' },
     { name: 'Leave Requests', path: '/dashboard/leaves', icon: <CalendarOff size={20} /> },
     { name: 'Attendance', path: '/dashboard/attendance', icon: <Clock size={20} /> },
     { name: 'My Profile', path: '/dashboard/profile', icon: <UserCircle size={20} /> },
   ];
 
-  const visibleItems = menuItems.filter((item) => !item.adminOrHr || user?.canEdit);
+  const visibleItems = menuItems.filter((item) => !item.permission || user?.hasPermission?.(item.permission));
 
   return (
     <div

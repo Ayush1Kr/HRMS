@@ -3,6 +3,7 @@ using HRMS.Api.Interfaces.Repositories;
 using HRMS.Api.Interfaces.Services;
 using HRMS.Api.Models;
 using Microsoft.AspNetCore.Identity;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,14 +13,47 @@ namespace HRMS.Api.Services
     public class UserService : IUserService
     {
         private readonly IUserRepository _repository;
+        private readonly IPermissionRepository _permissionRepository;
         private readonly PasswordHasher<User> _passwordHasher = new();
 
-        public UserService(IUserRepository repository)
+        public UserService(IUserRepository repository, IPermissionRepository permissionRepository)
         {
             _repository = repository;
+            _permissionRepository = permissionRepository;
         }
 
-        private static UserResponse MapToResponse(User user)
+        private async Task<List<string>> ResolvePermissionsAsync(User user)
+        {
+            var roleNames = user.UserRoles
+                .Where(ur => ur.Role != null)
+                .Select(ur => ur.Role.Name)
+                .ToList();
+
+            if (roleNames.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase)))
+            {
+                return new List<string> { "*" };
+            }
+
+            if (roleNames.Any(r => r.Equals("hr", StringComparison.OrdinalIgnoreCase)))
+            {
+                var allPerms = await _permissionRepository.GetAllAsync();
+                return allPerms
+                    .Select(p => p.Name)
+                    .Where(name => !name.Contains("Delete", StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+
+            return user.UserRoles
+                .Where(ur => ur.Role != null)
+                .SelectMany(ur => ur.Role.RolePermissions)
+                .Where(rp => rp.Permission != null)
+                .Select(rp => rp.Permission.Name)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static UserResponse MapToResponse(User user, List<string>? permissions = null)
         {
             var roles = user.UserRoles
                 .Where(ur => ur.Role != null)
@@ -36,6 +70,7 @@ namespace HRMS.Api.Services
                 DateOfBirth = user.DateOfBirth,
                 Email = user.Email,
                 PhoneNumber = user.PhoneNumber,
+                IsActive = user.IsActive,
                 DepartmentId = user.DepartmentId,
                 DepartmentName = user.Department?.Name,
                 DesignationId = user.DesignationId,
@@ -44,20 +79,44 @@ namespace HRMS.Api.Services
                 SubdesignationName = user.Subdesignation?.Name,
                 RoleId = primaryRole?.Id,
                 RoleName = primaryRole?.Name,
-                Roles = roles
+                Roles = roles,
+                Permissions = permissions ?? new List<string>()
             };
         }
 
-        public async Task<IEnumerable<UserResponse>> GetAllAsync()
+        public async Task<IEnumerable<UserResponse>> GetAllAsync(string? search = null, int? departmentId = null, int? roleId = null)
         {
             var users = await _repository.GetAllAsync();
-            return users.Select(MapToResponse);
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var q = search.Trim().ToLowerInvariant();
+                users = users.Where(u =>
+                    u.Username.ToLowerInvariant().Contains(q) ||
+                    $"{u.FirstName} {u.LastName}".ToLowerInvariant().Contains(q) ||
+                    u.Email.ToLowerInvariant().Contains(q));
+            }
+
+            if (departmentId.HasValue)
+            {
+                users = users.Where(u => u.DepartmentId == departmentId.Value);
+            }
+
+            if (roleId.HasValue)
+            {
+                users = users.Where(u => u.UserRoles.Any(ur => ur.RoleId == roleId.Value));
+            }
+
+            return users.Select(u => MapToResponse(u));
         }
 
         public async Task<UserResponse?> GetByIdAsync(int id)
         {
             var user = await _repository.GetByIdAsync(id);
-            return user == null ? null : MapToResponse(user);
+            if (user == null) return null;
+
+            var permissions = await ResolvePermissionsAsync(user);
+            return MapToResponse(user, permissions);
         }
 
         public async Task AddAsync(UserCreateRequest request)
@@ -70,6 +129,7 @@ namespace HRMS.Api.Services
                 DateOfBirth = request.DateOfBirth,
                 Email = request.Email.Trim(),
                 PhoneNumber = request.PhoneNumber.Trim(),
+                IsActive = true,
                 DepartmentId = request.DepartmentId,
                 DesignationId = request.DesignationId,
                 SubdesignationId = request.SubdesignationId
@@ -104,6 +164,7 @@ namespace HRMS.Api.Services
             entity.DateOfBirth = request.DateOfBirth;
             entity.Email = request.Email.Trim();
             entity.PhoneNumber = request.PhoneNumber.Trim();
+            entity.IsActive = request.IsActive;
             entity.DepartmentId = request.DepartmentId;
             entity.DesignationId = request.DesignationId;
             entity.SubdesignationId = request.SubdesignationId;
@@ -118,6 +179,16 @@ namespace HRMS.Api.Services
                 entity.UserRoles.Clear();
             }
 
+            await _repository.UpdateAsync(entity);
+            return true;
+        }
+
+        public async Task<bool> SetActiveAsync(int id, bool isActive)
+        {
+            var entity = await _repository.GetByIdAsync(id);
+            if (entity == null) return false;
+
+            entity.IsActive = isActive;
             await _repository.UpdateAsync(entity);
             return true;
         }

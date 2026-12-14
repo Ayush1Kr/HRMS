@@ -41,8 +41,11 @@ const combineDateAndTime = (dateStr, timeStr) => {
 
 const AttendancePage = () => {
   const { user } = useAuth();
-  const isAdmin = user?.isAdmin;
-  const canEdit = user?.canEdit;
+  const canAdd = user?.hasPermission?.('AddAttendance');
+  const canEdit = user?.hasPermission?.('EditAttendance');
+  const canDelete = user?.hasPermission?.('DeleteAttendance');
+  const canViewUsers = user?.hasPermission?.('ViewUsers');
+  const showActions = canEdit || canDelete;
 
   const [records, setRecords] = useState([]);
   const [users, setUsers] = useState([]);
@@ -53,19 +56,18 @@ const AttendancePage = () => {
 
   const fetchData = useCallback(async () => {
     try {
-      const requests = [api.get('/attendance')];
-      if (canEdit) {
-        requests.push(api.get('/users'));
-      }
-      const results = await Promise.all(requests);
-      setRecords(results[0].data);
-      if (results[1]) {
-        setUsers(results[1].data);
+      const [attRes, usersRes] = await Promise.all([
+        api.get('/attendance'),
+        canViewUsers ? api.get('/users') : Promise.resolve(null),
+      ]);
+      setRecords(attRes.data);
+      if (usersRes) {
+        setUsers(usersRes.data);
       }
     } catch (err) {
       console.error(err);
     }
-  }, [canEdit]);
+  }, [canViewUsers]);
 
   useEffect(() => {
     fetchData();
@@ -116,7 +118,7 @@ const AttendancePage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Error deleting attendance record');
+      alert(err.response?.data?.message || 'Error deleting attendance record');
     }
   };
 
@@ -150,7 +152,7 @@ const AttendancePage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Error saving attendance record');
+      alert(err.response?.data?.message || 'Error saving attendance record');
     }
   };
 
@@ -185,7 +187,7 @@ const AttendancePage = () => {
               </button>
             </>
           )}
-          {canEdit && (
+          {canAdd && (
             <button className="btn-primary" onClick={openAdd} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem' }}>
               <Plus size={18} /> Log Attendance
             </button>
@@ -202,9 +204,10 @@ const AttendancePage = () => {
               <th style={{ padding: '0.85rem' }}>Date</th>
               <th style={{ padding: '0.85rem' }}>Check In</th>
               <th style={{ padding: '0.85rem' }}>Check Out</th>
+              <th style={{ padding: '0.85rem' }}>Worked</th>
               <th style={{ padding: '0.85rem' }}>Status</th>
               <th style={{ padding: '0.85rem' }}>Notes</th>
-              {canEdit && <th style={{ padding: '0.85rem', width: '110px' }}>Actions</th>}
+              {showActions && <th style={{ padding: '0.85rem', width: '110px' }}>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -217,18 +220,21 @@ const AttendancePage = () => {
                   <td style={{ padding: '0.85rem' }}>{r.date?.slice(0, 10)}</td>
                   <td style={{ padding: '0.85rem' }}>{formatTime(r.checkInTime)}</td>
                   <td style={{ padding: '0.85rem' }}>{formatTime(r.checkOutTime)}</td>
+                  <td style={{ padding: '0.85rem' }}>{r.workedHours != null ? `${r.workedHours}h` : '—'}</td>
                   <td style={{ padding: '0.85rem' }}>
                     <span style={{ background: badge.bg, color: badge.color, padding: '0.2rem 0.65rem', borderRadius: '999px', fontSize: '0.8rem' }}>
                       {r.status}
                     </span>
                   </td>
                   <td style={{ padding: '0.85rem' }}>{r.notes || '—'}</td>
-                  {canEdit && (
+                  {showActions && (
                     <td style={{ padding: '0.85rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                      <button onClick={() => openEdit(r)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
-                        <Pencil size={17} />
-                      </button>
-                      {isAdmin && (
+                      {canEdit && (
+                        <button onClick={() => openEdit(r)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
+                          <Pencil size={17} />
+                        </button>
+                      )}
+                      {canDelete && (
                         <button onClick={() => handleDelete(r.id)} style={{ background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }} title="Delete">
                           <Trash2 size={17} />
                         </button>
@@ -240,7 +246,7 @@ const AttendancePage = () => {
             })}
             {filteredRecords.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? '8' : '7'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>
+                <td colSpan={showActions ? '9' : '8'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>
                   No attendance records found
                 </td>
               </tr>

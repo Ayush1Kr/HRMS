@@ -13,6 +13,14 @@ namespace HRMS.Api.Services
     {
         private readonly ILeaveRepository _repository;
 
+        private static readonly Dictionary<string, int> DefaultQuotas = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Annual"] = 18,
+            ["Sick"] = 10,
+            ["Casual"] = 7,
+            ["Unpaid"] = 30
+        };
+
         public LeaveService(ILeaveRepository repository)
         {
             _repository = repository;
@@ -46,15 +54,23 @@ namespace HRMS.Api.Services
             };
         }
 
-        public async Task<IEnumerable<LeaveResponse>> GetAllAsync()
+        public async Task<IEnumerable<LeaveResponse>> GetAllAsync(string? status = null)
         {
             var leaves = await _repository.GetAllAsync();
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                leaves = leaves.Where(l => l.Status.Equals(status.Trim(), StringComparison.OrdinalIgnoreCase));
+            }
             return leaves.Select(MapToResponse);
         }
 
-        public async Task<IEnumerable<LeaveResponse>> GetByUserIdAsync(int userId)
+        public async Task<IEnumerable<LeaveResponse>> GetByUserIdAsync(int userId, string? status = null)
         {
             var leaves = await _repository.GetByUserIdAsync(userId);
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                leaves = leaves.Where(l => l.Status.Equals(status.Trim(), StringComparison.OrdinalIgnoreCase));
+            }
             return leaves.Select(MapToResponse);
         }
 
@@ -64,14 +80,57 @@ namespace HRMS.Api.Services
             return leave == null ? null : MapToResponse(leave);
         }
 
+        public async Task<IEnumerable<LeaveBalanceDto>> GetBalanceAsync(int userId, int year)
+        {
+            var leaves = await _repository.GetByUserIdAsync(userId);
+            var activeInYear = leaves
+                .Where(l => l.StartDate.Year == year && !l.Status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            return DefaultQuotas.Select(kvp =>
+            {
+                var used = activeInYear
+                    .Where(l => l.LeaveType.Equals(kvp.Key, StringComparison.OrdinalIgnoreCase))
+                    .Sum(l => Math.Max(1, (l.EndDate.Date - l.StartDate.Date).Days + 1));
+
+                return new LeaveBalanceDto
+                {
+                    LeaveType = kvp.Key,
+                    AllocatedDays = kvp.Value,
+                    UsedDays = used,
+                    RemainingDays = Math.Max(0, kvp.Value - used)
+                };
+            });
+        }
+
+        private async Task EnsureNoOverlapAsync(int userId, DateTime start, DateTime end, int? excludeLeaveId = null)
+        {
+            var existing = await _repository.GetByUserIdAsync(userId);
+            var overlap = existing.Any(l =>
+                l.Id != excludeLeaveId &&
+                !l.Status.Equals("Rejected", StringComparison.OrdinalIgnoreCase) &&
+                l.StartDate.Date <= end.Date &&
+                l.EndDate.Date >= start.Date);
+
+            if (overlap)
+            {
+                throw new InvalidOperationException("This employee already has a pending or approved leave overlapping these dates.");
+            }
+        }
+
         public async Task<LeaveResponse> AddAsync(int userId, LeaveCreateRequest request)
         {
+            var start = request.StartDate.Date;
+            var end = request.EndDate.Date < start ? start : request.EndDate.Date;
+
+            await EnsureNoOverlapAsync(userId, start, end);
+
             var entity = new LeaveRequest
             {
                 UserId = userId,
                 LeaveType = request.LeaveType.Trim(),
-                StartDate = request.StartDate.Date,
-                EndDate = request.EndDate.Date < request.StartDate.Date ? request.StartDate.Date : request.EndDate.Date,
+                StartDate = start,
+                EndDate = end,
                 Reason = request.Reason.Trim(),
                 Status = "Pending",
                 CreatedAt = DateTime.UtcNow
@@ -86,9 +145,14 @@ namespace HRMS.Api.Services
             var entity = await _repository.GetByIdAsync(request.Id);
             if (entity == null) return false;
 
+            var start = request.StartDate.Date;
+            var end = request.EndDate.Date < start ? start : request.EndDate.Date;
+
+            await EnsureNoOverlapAsync(entity.UserId, start, end, entity.Id);
+
             entity.LeaveType = request.LeaveType.Trim();
-            entity.StartDate = request.StartDate.Date;
-            entity.EndDate = request.EndDate.Date < request.StartDate.Date ? request.StartDate.Date : request.EndDate.Date;
+            entity.StartDate = start;
+            entity.EndDate = end;
             entity.Reason = request.Reason.Trim();
             await _repository.UpdateAsync(entity);
             return true;

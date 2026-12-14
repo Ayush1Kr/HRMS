@@ -42,17 +42,32 @@ namespace HRMS.Api.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] string? status = null)
         {
             if (IsAdminOrHr())
             {
-                return Ok(await _service.GetAllAsync());
+                return Ok(await _service.GetAllAsync(status));
             }
 
             var userId = GetCurrentUserId();
             if (!userId.HasValue) return Ok(Array.Empty<LeaveResponse>());
 
-            return Ok(await _service.GetByUserIdAsync(userId.Value));
+            return Ok(await _service.GetByUserIdAsync(userId.Value, status));
+        }
+
+        [HttpGet("balance")]
+        public async Task<IActionResult> GetBalance([FromQuery] int? userId = null, [FromQuery] int? year = null)
+        {
+            var targetYear = year ?? DateTime.UtcNow.Year;
+            var currentUserId = GetCurrentUserId();
+            int? targetUserId = IsAdminOrHr() && userId.HasValue ? userId : currentUserId;
+
+            if (!targetUserId.HasValue)
+            {
+                return Ok(Array.Empty<LeaveBalanceDto>());
+            }
+
+            return Ok(await _service.GetBalanceAsync(targetUserId.Value, targetYear));
         }
 
         [HttpGet("{id}")]

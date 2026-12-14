@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../api/client';
 import { useAuth } from '../context/useAuth';
-import { Plus, X, Trash2, Pencil, Search } from 'lucide-react';
+import { Plus, X, Trash2, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 
 const emptyForm = {
   id: null,
@@ -12,6 +12,7 @@ const emptyForm = {
   dateOfBirth: '',
   email: '',
   phoneNumber: '',
+  isActive: true,
   departmentId: '',
   designationId: '',
   subdesignationId: '',
@@ -20,8 +21,10 @@ const emptyForm = {
 
 const UsersPage = () => {
   const { user } = useAuth();
-  const isAdmin = user?.isAdmin;
-  const canEdit = user?.canEdit;
+  const canAdd = user?.hasPermission?.('AddUsers');
+  const canEdit = user?.hasPermission?.('EditUsers');
+  const canDelete = user?.hasPermission?.('DeleteUsers');
+  const showActions = canEdit || canDelete;
 
   const [users, setUsers] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -75,6 +78,7 @@ const UsersPage = () => {
       dateOfBirth: u.dateOfBirth ? u.dateOfBirth.slice(0, 10) : '',
       email: u.email || '',
       phoneNumber: u.phoneNumber || '',
+      isActive: u.isActive ?? true,
       departmentId: u.departmentId ? String(u.departmentId) : '',
       designationId: u.designationId ? String(u.designationId) : '',
       subdesignationId: u.subdesignationId ? String(u.subdesignationId) : '',
@@ -83,15 +87,45 @@ const UsersPage = () => {
     setShowForm(true);
   };
 
+  const handleToggleActive = async (u) => {
+    const nextState = !u.isActive;
+    const actionLabel = nextState ? 'activate' : 'deactivate';
+    if (!window.confirm(`Are you sure you want to ${actionLabel} ${u.username}?`)) return;
+    try {
+      await api.patch(`/users/${u.id}/status`, { isActive: nextState });
+      fetchData();
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || `Error trying to ${actionLabel} user`);
+    }
+  };
+
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this user?')) return;
+    if (!window.confirm('Are you sure you want to permanently delete this user?')) return;
     try {
       await api.delete(`/users/${id}`);
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Error deleting user');
+      alert(err.response?.data?.message || 'Error deleting user');
     }
+  };
+
+  const handleDepartmentChange = (deptId) => {
+    setFormData((prev) => ({
+      ...prev,
+      departmentId: deptId,
+      designationId: '',
+      subdesignationId: '',
+    }));
+  };
+
+  const handleDesignationChange = (desigId) => {
+    setFormData((prev) => ({
+      ...prev,
+      designationId: desigId,
+      subdesignationId: '',
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -111,6 +145,7 @@ const UsersPage = () => {
         await api.put('/users', payload);
       } else {
         delete payload.id;
+        delete payload.isActive;
         await api.post('/users', payload);
       }
 
@@ -119,9 +154,17 @@ const UsersPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert(isEditing ? 'Error updating user' : 'Error adding user');
+      alert(err.response?.data?.message || (isEditing ? 'Error updating user' : 'Error adding user'));
     }
   };
+
+  const filteredDesignations = formData.departmentId
+    ? designations.filter((d) => String(d.departmentId) === formData.departmentId)
+    : designations;
+
+  const filteredSubdesignations = formData.designationId
+    ? subdesignations.filter((s) => String(s.designationId) === formData.designationId)
+    : subdesignations;
 
   const filteredUsers = users.filter((u) => {
     const query = searchTerm.trim().toLowerCase();
@@ -139,7 +182,7 @@ const UsersPage = () => {
     <div style={{ position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <h2>Users Management</h2>
-        {canEdit && (
+        {canAdd && (
           <button className="btn-primary" onClick={openAddModal} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem' }}>
             <Plus size={18} /> Add User
           </button>
@@ -182,14 +225,15 @@ const UsersPage = () => {
               <th style={{ padding: '0.85rem' }}>Department</th>
               <th style={{ padding: '0.85rem' }}>Designation</th>
               <th style={{ padding: '0.85rem' }}>Role</th>
+              <th style={{ padding: '0.85rem' }}>Status</th>
               <th style={{ padding: '0.85rem' }}>Email</th>
               <th style={{ padding: '0.85rem' }}>Phone</th>
-              {canEdit && <th style={{ padding: '0.85rem', width: '110px' }}>Actions</th>}
+              {showActions && <th style={{ padding: '0.85rem', width: '130px' }}>Actions</th>}
             </tr>
           </thead>
           <tbody>
             {filteredUsers.map((u) => (
-              <tr key={u.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+              <tr key={u.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', opacity: u.isActive ? 1 : 0.65 }}>
                 <td style={{ padding: '0.85rem' }}>{u.id}</td>
                 <td style={{ padding: '0.85rem' }}>{u.username}</td>
                 <td style={{ padding: '0.85rem' }}>{u.firstName} {u.lastName}</td>
@@ -200,14 +244,38 @@ const UsersPage = () => {
                     {u.roleName || 'Unassigned'}
                   </span>
                 </td>
+                <td style={{ padding: '0.85rem' }}>
+                  <span
+                    style={{
+                      background: u.isActive ? 'rgba(52, 211, 153, 0.18)' : 'rgba(239, 68, 68, 0.18)',
+                      color: u.isActive ? '#34d399' : '#f87171',
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '999px',
+                      fontSize: '0.8rem',
+                    }}
+                  >
+                    {u.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                </td>
                 <td style={{ padding: '0.85rem' }}>{u.email}</td>
                 <td style={{ padding: '0.85rem' }}>{u.phoneNumber}</td>
-                {canEdit && (
-                  <td style={{ padding: '0.85rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                    <button onClick={() => openEditModal(u)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
-                      <Pencil size={18} />
-                    </button>
-                    {isAdmin && (
+                {showActions && (
+                  <td style={{ padding: '0.85rem', display: 'flex', gap: '0.65rem', alignItems: 'center' }}>
+                    {canEdit && (
+                      <>
+                        <button onClick={() => openEditModal(u)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
+                          <Pencil size={18} />
+                        </button>
+                        <button
+                          onClick={() => handleToggleActive(u)}
+                          style={{ background: 'transparent', border: 'none', color: u.isActive ? '#fbbf24' : '#34d399', cursor: 'pointer' }}
+                          title={u.isActive ? 'Deactivate' : 'Activate'}
+                        >
+                          {u.isActive ? <UserX size={18} /> : <UserCheck size={18} />}
+                        </button>
+                      </>
+                    )}
+                    {canDelete && (
                       <button onClick={() => handleDelete(u.id)} style={{ background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }} title="Delete">
                         <Trash2 size={18} />
                       </button>
@@ -218,7 +286,7 @@ const UsersPage = () => {
             ))}
             {filteredUsers.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? '9' : '8'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>
+                <td colSpan={showActions ? '10' : '9'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>
                   No users found
                 </td>
               </tr>
@@ -240,7 +308,7 @@ const UsersPage = () => {
               <div className="flex-row-mobile" style={{ display: 'flex', gap: '1rem' }}>
                 <div style={{ flex: 1 }}>
                   <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Username</label>
-                  <input className="input-field" required value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} />
+                  <input className="input-field" required minLength={3} value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>
@@ -250,7 +318,8 @@ const UsersPage = () => {
                     className="input-field"
                     type="password"
                     required={!isEditing}
-                    placeholder={isEditing ? 'Leave blank to keep current' : ''}
+                    minLength={6}
+                    placeholder={isEditing ? 'Leave blank to keep current' : 'Min 6 characters'}
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   />
@@ -280,7 +349,7 @@ const UsersPage = () => {
               <div className="flex-row-mobile" style={{ display: 'flex', gap: '1rem' }}>
                 <div style={{ flex: 1 }}>
                   <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Department</label>
-                  <select className="input-field" value={formData.departmentId} onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}>
+                  <select className="input-field" value={formData.departmentId} onChange={(e) => handleDepartmentChange(e.target.value)}>
                     <option value="" style={{ color: 'black' }}>Select Department...</option>
                     {departments.map((d) => (
                       <option key={d.id} value={d.id} style={{ color: 'black' }}>{d.name}</option>
@@ -289,9 +358,9 @@ const UsersPage = () => {
                 </div>
                 <div style={{ flex: 1 }}>
                   <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Designation</label>
-                  <select className="input-field" value={formData.designationId} onChange={(e) => setFormData({ ...formData, designationId: e.target.value })}>
+                  <select className="input-field" value={formData.designationId} onChange={(e) => handleDesignationChange(e.target.value)}>
                     <option value="" style={{ color: 'black' }}>Select Designation...</option>
-                    {designations.map((d) => (
+                    {filteredDesignations.map((d) => (
                       <option key={d.id} value={d.id} style={{ color: 'black' }}>{d.name}</option>
                     ))}
                   </select>
@@ -303,7 +372,7 @@ const UsersPage = () => {
                   <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Subdesignation</label>
                   <select className="input-field" value={formData.subdesignationId} onChange={(e) => setFormData({ ...formData, subdesignationId: e.target.value })}>
                     <option value="" style={{ color: 'black' }}>Select Subdesignation...</option>
-                    {subdesignations.map((d) => (
+                    {filteredSubdesignations.map((d) => (
                       <option key={d.id} value={d.id} style={{ color: 'black' }}>{d.name}</option>
                     ))}
                   </select>
@@ -319,10 +388,23 @@ const UsersPage = () => {
                 </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Date of Birth</label>
-                <input className="input-field" type="date" value={formData.dateOfBirth} onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })} />
+              <div className="flex-row-mobile" style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: '0.85rem', opacity: 0.8, display: 'block', marginBottom: '0.2rem' }}>Date of Birth</label>
+                  <input className="input-field" type="date" value={formData.dateOfBirth} onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })} />
+                </div>
+                {isEditing && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1.2rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={formData.isActive}
+                      onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                    />
+                    Active Account
+                  </label>
+                )}
               </div>
+
               <button className="btn-primary" type="submit" style={{ marginTop: '1rem', width: '100%' }}>
                 {isEditing ? 'Update User' : 'Save User'}
               </button>

@@ -5,8 +5,11 @@ import { Plus, X, Trash2, Pencil } from 'lucide-react';
 
 const DesignationsPage = () => {
   const { user } = useAuth();
-  const isAdmin = user?.isAdmin;
-  const canEdit = user?.canEdit;
+  const canAdd = user?.hasPermission?.('AddDesignations');
+  const canEdit = user?.hasPermission?.('EditDesignations');
+  const canDelete = user?.hasPermission?.('DeleteDesignations');
+  const showActions = canEdit || canDelete;
+
   const [items, setItems] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [showForm, setShowForm] = useState(false);
@@ -54,7 +57,7 @@ const DesignationsPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Error deleting designation');
+      alert(err.response?.data?.message || 'Error deleting designation');
     }
   };
 
@@ -76,7 +79,7 @@ const DesignationsPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert(isEditing ? 'Error updating designation' : 'Error adding designation');
+      alert(err.response?.data?.message || (isEditing ? 'Error updating designation' : 'Error adding designation'));
     }
   };
 
@@ -84,7 +87,7 @@ const DesignationsPage = () => {
     <div style={{ position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h2>Designations Management</h2>
-        {canEdit && (
+        {canAdd && (
           <button className="btn-primary" onClick={openAdd} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem' }}>
             <Plus size={18} /> Add Designation
           </button>
@@ -99,7 +102,7 @@ const DesignationsPage = () => {
               <th style={{ padding: '1rem' }}>Name</th>
               <th style={{ padding: '1rem' }}>Department</th>
               <th style={{ padding: '1rem' }}>Description</th>
-              {canEdit && <th style={{ padding: '1rem', width: '110px' }}>Actions</th>}
+              {showActions && <th style={{ padding: '1rem', width: '110px' }}>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -109,12 +112,14 @@ const DesignationsPage = () => {
                 <td style={{ padding: '1rem' }}>{r.name}</td>
                 <td style={{ padding: '1rem' }}>{r.department?.name || departments.find((d) => d.id === r.departmentId)?.name || '—'}</td>
                 <td style={{ padding: '1rem' }}>{r.description}</td>
-                {canEdit && (
+                {showActions && (
                   <td style={{ padding: '1rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                    <button onClick={() => openEdit(r)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
-                      <Pencil size={18} />
-                    </button>
-                    {isAdmin && (
+                    {canEdit && (
+                      <button onClick={() => openEdit(r)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
+                        <Pencil size={18} />
+                      </button>
+                    )}
+                    {canDelete && (
                       <button onClick={() => handleDelete(r.id)} style={{ background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }} title="Delete">
                         <Trash2 size={18} />
                       </button>
@@ -125,7 +130,7 @@ const DesignationsPage = () => {
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? '5' : '4'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>No designations found</td>
+                <td colSpan={showActions ? '5' : '4'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>No designations found</td>
               </tr>
             )}
           </tbody>

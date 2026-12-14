@@ -5,7 +5,9 @@ using HRMS.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
@@ -23,26 +25,35 @@ namespace HRMS.Api.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IUserService _userService;
+        private readonly IConfiguration _configuration;
         private readonly PasswordHasher<User> _passwordHasher = new();
 
-        public AuthController(AppDbContext context, IUserService userService)
+        public AuthController(AppDbContext context, IUserService userService, IConfiguration configuration)
         {
             _context = context;
             _userService = userService;
+            _configuration = configuration;
         }
 
+        private string? GetSetting(string key) =>
+            _configuration[key] ?? Environment.GetEnvironmentVariable(key);
+
         [HttpPost("login")]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
         {
-            var adminUsername = DotNetEnv.Env.GetString("ADMIN_USERNAME");
-            var adminPassword = DotNetEnv.Env.GetString("ADMIN_PASSWORD");
+            var adminUsername = GetSetting("ADMIN_USERNAME");
+            var adminPassword = GetSetting("ADMIN_PASSWORD");
 
             ClaimsIdentity? identity = null;
             string? role = null;
             var roles = new List<string>();
+            var permissions = new List<string>();
             int? userId = null;
 
-            if (loginDto.Username == adminUsername && loginDto.Password == adminPassword)
+            if (!string.IsNullOrEmpty(adminUsername) &&
+                loginDto.Username == adminUsername &&
+                loginDto.Password == adminPassword)
             {
                 identity = new ClaimsIdentity(new[]
                 {
@@ -51,17 +62,25 @@ namespace HRMS.Api.Controllers
                 });
                 role = "Admin";
                 roles.Add("Admin");
+                permissions.Add("*");
             }
             else
             {
                 var user = await _context.Users
                     .Include(u => u.UserRoles)
                         .ThenInclude(ur => ur.Role)
+                            .ThenInclude(r => r.RolePermissions)
+                                .ThenInclude(rp => rp.Permission)
                     .FirstOrDefaultAsync(u => u.Username == loginDto.Username);
 
                 if (user == null || !VerifyAndUpgradePassword(user, loginDto.Password))
                 {
                     return Unauthorized(new { message = "Invalid credentials" });
+                }
+
+                if (!user.IsActive)
+                {
+                    return StatusCode(403, new { message = "Your account has been deactivated. Contact HR or Admin." });
                 }
 
                 await _context.SaveChangesAsync();
@@ -74,6 +93,28 @@ namespace HRMS.Api.Controllers
                 if (roles.Count == 0)
                 {
                     roles.Add("User");
+                }
+
+                if (roles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase)))
+                {
+                    permissions.Add("*");
+                }
+                else if (roles.Any(r => r.Equals("hr", StringComparison.OrdinalIgnoreCase)))
+                {
+                    permissions = await _context.Permissions
+                        .Select(p => p.Name)
+                        .Where(name => !name.Contains("Delete"))
+                        .ToListAsync();
+                }
+                else
+                {
+                    permissions = user.UserRoles
+                        .Where(ur => ur.Role != null)
+                        .SelectMany(ur => ur.Role.RolePermissions)
+                        .Where(rp => rp.Permission != null)
+                        .Select(rp => rp.Permission.Name)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
                 }
 
                 role = roles.First();
@@ -93,7 +134,15 @@ namespace HRMS.Api.Controllers
             }
 
             var token = GenerateJwtToken(identity);
-            return Ok(new { Token = token, Role = role, Roles = roles, UserId = userId, Username = loginDto.Username });
+            return Ok(new
+            {
+                Token = token,
+                Role = role,
+                Roles = roles,
+                Permissions = permissions,
+                UserId = userId,
+                Username = loginDto.Username
+            });
         }
 
         [Authorize]
@@ -101,7 +150,7 @@ namespace HRMS.Api.Controllers
         public async Task<IActionResult> Me()
         {
             var username = User.Identity?.Name;
-            var adminUsername = DotNetEnv.Env.GetString("ADMIN_USERNAME");
+            var adminUsername = GetSetting("ADMIN_USERNAME");
             if (!string.IsNullOrEmpty(username) && username == adminUsername && User.IsInRole("Admin"))
             {
                 return Ok(new UserResponse
@@ -110,8 +159,10 @@ namespace HRMS.Api.Controllers
                     Username = adminUsername,
                     FirstName = "System",
                     LastName = "Administrator",
+                    IsActive = true,
                     RoleName = "Admin",
-                    Roles = new List<RoleSummaryDto> { new() { Id = 0, Name = "Admin" } }
+                    Roles = new List<RoleSummaryDto> { new() { Id = 0, Name = "Admin" } },
+                    Permissions = new List<string> { "*" }
                 });
             }
 
@@ -157,11 +208,6 @@ namespace HRMS.Api.Controllers
             if (!int.TryParse(idClaim, out int userId))
             {
                 return BadRequest(new { message = "System admin password is managed via environment configuration." });
-            }
-
-            if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
-            {
-                return BadRequest(new { message = "New password must be at least 6 characters." });
             }
 
             var user = await _context.Users.FindAsync(userId);
@@ -210,13 +256,17 @@ namespace HRMS.Api.Controllers
 
         private string GenerateJwtToken(ClaimsIdentity identity)
         {
-            var secret = DotNetEnv.Env.GetString("JWT_SECRET");
+            var secret = GetSetting("JWT_SECRET") ?? throw new InvalidOperationException("JWT_SECRET is not configured.");
             var key = Encoding.ASCII.GetBytes(secret);
+            var issuer = GetSetting("JWT_ISSUER");
+            var audience = GetSetting("JWT_AUDIENCE");
 
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 Subject = identity,
                 Expires = DateTime.UtcNow.AddHours(8),
+                Issuer = string.IsNullOrWhiteSpace(issuer) ? null : issuer,
+                Audience = string.IsNullOrWhiteSpace(audience) ? null : audience,
                 SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
             };
 

@@ -17,7 +17,7 @@ const LoginPage = () => {
     setLoading(true);
     try {
       const res = await api.post('/auth/login', { username, password });
-      login(res.data.token, res.data.role, res.data.roles || []);
+      login(res.data.token, res.data.role, res.data.roles || [], res.data.permissions || []);
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid username or password');

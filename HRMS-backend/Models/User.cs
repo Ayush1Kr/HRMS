@@ -12,6 +12,7 @@ namespace HRMS.Api.Models
         public System.DateTime? DateOfBirth { get; set; }
         public string Email { get; set; } = string.Empty;
         public string PhoneNumber { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
 
         // Navigation properties
         public int? DepartmentId { get; set; }

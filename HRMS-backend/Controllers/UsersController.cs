@@ -20,9 +20,9 @@ namespace HRMS.Api.Controllers
 
         [HttpGet]
         [Authorize(Policy = "Permission:ViewUsers")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] string? search = null, [FromQuery] int? departmentId = null, [FromQuery] int? roleId = null)
         {
-            return Ok(await _service.GetAllAsync());
+            return Ok(await _service.GetAllAsync(search, departmentId, roleId));
         }
 
         [HttpGet("{id}")]
@@ -47,6 +47,15 @@ namespace HRMS.Api.Controllers
         public async Task<IActionResult> Update([FromBody] UserUpdateRequest request)
         {
             var updated = await _service.UpdateAsync(request);
+            if (!updated) return NotFound();
+            return Ok();
+        }
+
+        [HttpPatch("{id}/status")]
+        [Authorize(Policy = "Permission:EditUsers")]
+        public async Task<IActionResult> UpdateStatus(int id, [FromBody] UserStatusUpdateRequest request)
+        {
+            var updated = await _service.SetActiveAsync(id, request.IsActive);
             if (!updated) return NotFound();
             return Ok();
         }

@@ -22,6 +22,33 @@ namespace HRMS.Api.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<User>(entity =>
+            {
+                entity.Property(u => u.Username).HasMaxLength(100);
+                entity.Property(u => u.Email).HasMaxLength(256);
+                entity.Property(u => u.IsActive).HasDefaultValue(true);
+                entity.HasIndex(u => u.Username).IsUnique();
+                entity.HasIndex(u => u.Email).IsUnique();
+            });
+
+            modelBuilder.Entity<Role>(entity =>
+            {
+                entity.Property(r => r.Name).HasMaxLength(100);
+                entity.HasIndex(r => r.Name).IsUnique();
+            });
+
+            modelBuilder.Entity<Department>(entity =>
+            {
+                entity.Property(d => d.Name).HasMaxLength(150);
+                entity.HasIndex(d => d.Name).IsUnique();
+            });
+
+            modelBuilder.Entity<Permission>(entity =>
+            {
+                entity.Property(p => p.Name).HasMaxLength(150);
+                entity.HasIndex(p => p.Name).IsUnique();
+            });
+
             modelBuilder.Entity<UserRole>()
                 .HasKey(ur => new { ur.UserId, ur.RoleId });
 

@@ -6,36 +6,50 @@ using HRMS.Api.Repositories;
 using HRMS.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Threading.RateLimiting;
 
-DotNetEnv.Env.Load();
+if (File.Exists(".env"))
+{
+    DotNetEnv.Env.Load();
+}
 
 var builder = WebApplication.CreateBuilder(args);
+
+string? GetSetting(string key) =>
+    builder.Configuration[key] ?? Environment.GetEnvironmentVariable(key);
 
 // Add services to the container.
 builder.Services.AddControllers().AddJsonOptions(x =>
     x.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddProblemDetails();
 
-// Configure DB Context
-var connectionString = DotNetEnv.Env.GetString("DB_CONNECTION_STRING");
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-}
+// Configure DB Context (RDS SQL Server / LocalDB via DB_CONNECTION_STRING or DefaultConnection)
+var connectionString = GetSetting("DB_CONNECTION_STRING")
+    ?? builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+// Configure Health Checks for AWS ALB / App Runner / ECS / Elastic Beanstalk
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database");
+
 // Configure JWT Authentication
-var jwtSecret = DotNetEnv.Env.GetString("JWT_SECRET");
+var jwtSecret = GetSetting("JWT_SECRET");
 if (string.IsNullOrEmpty(jwtSecret))
 {
-    throw new InvalidOperationException("JWT_SECRET is not configured in .env file.");
+    throw new InvalidOperationException("JWT_SECRET is not configured in environment variables or .env.");
 }
 var key = Encoding.ASCII.GetBytes(jwtSecret);
+var jwtIssuer = GetSetting("JWT_ISSUER");
+var jwtAudience = GetSetting("JWT_AUDIENCE");
 
 builder.Services.AddAuthentication(options =>
 {
@@ -50,11 +64,50 @@ builder.Services.AddAuthentication(options =>
     {
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(key),
-        ValidateIssuer = false,
-        ValidateAudience = false,
+        ValidateIssuer = !string.IsNullOrWhiteSpace(jwtIssuer),
+        ValidIssuer = jwtIssuer,
+        ValidateAudience = !string.IsNullOrWhiteSpace(jwtAudience),
+        ValidAudience = jwtAudience,
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
     };
+});
+
+// Configure Rate Limiting for public login endpoint
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
+// Configure Forwarded Headers for AWS ALB / CloudFront / Reverse Proxy
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// Configure CORS from ALLOWED_ORIGINS (comma-separated)
+var allowedOriginsRaw = GetSetting("ALLOWED_ORIGINS");
+var allowedOrigins = string.IsNullOrWhiteSpace(allowedOriginsRaw)
+    ? new[] { "http://localhost:5173", "http://localhost:3000" }
+    : allowedOriginsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("DefaultCors", policy =>
+        policy.WithOrigins(allowedOrigins)
+              .AllowAnyMethod()
+              .AllowAnyHeader());
 });
 
 // Configure Custom Authorization Policy Provider and Handler
@@ -85,8 +138,60 @@ builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 
 var app = builder.Build();
 
-// Seed default permissions and HR role
-await DbSeeder.SeedAsync(app.Services);
+app.UseForwardedHeaders();
+
+// Global Exception Handler returning clean JSON
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        context.Response.ContentType = "application/json";
+
+        if (exception is DbUpdateException dbEx)
+        {
+            var innerMsg = dbEx.InnerException?.Message ?? dbEx.Message;
+            var isFkConflict = innerMsg.Contains("REFERENCE", StringComparison.OrdinalIgnoreCase);
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                message = isFkConflict
+                    ? "Cannot complete operation because this record is referenced by other records."
+                    : "A record with the same unique value already exists."
+            });
+            return;
+        }
+
+        if (exception is InvalidOperationException || exception is ArgumentException)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { message = exception.Message });
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            message = app.Environment.IsDevelopment()
+                ? exception?.Message ?? "An unexpected error occurred."
+                : "An unexpected server error occurred."
+        });
+    });
+});
+
+// Optionally run EF Core migrations on startup (useful for AWS App Runner / ECS / Elastic Beanstalk)
+if (!EF.IsDesignTime)
+{
+    var runMigrations = GetSetting("RUN_MIGRATIONS_ON_STARTUP");
+    if (string.Equals(runMigrations, "true", StringComparison.OrdinalIgnoreCase))
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+    }
+
+    await DbSeeder.SeedAsync(app.Services);
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -94,20 +199,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-else
-{
-    app.UseHttpsRedirection();
-}
 
-// Use CORS
-app.UseCors(x => x
-    .AllowAnyOrigin()
-    .AllowAnyMethod()
-    .AllowAnyHeader());
-
+app.UseCors("DefaultCors");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health");
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapControllers();
 
 app.Run();

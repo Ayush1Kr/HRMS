@@ -5,8 +5,11 @@ import { Plus, X, Trash2, Pencil } from 'lucide-react';
 
 const PermissionsPage = () => {
   const { user } = useAuth();
-  const isAdmin = user?.isAdmin;
-  const canEdit = user?.canEdit;
+  const canAdd = user?.hasPermission?.('AddPermissions');
+  const canEdit = user?.hasPermission?.('EditPermissions');
+  const canDelete = user?.hasPermission?.('DeletePermissions');
+  const showActions = canEdit || canDelete;
+
   const [items, setItems] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -44,7 +47,7 @@ const PermissionsPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Error deleting permission');
+      alert(err.response?.data?.message || 'Error deleting permission');
     }
   };
 
@@ -61,7 +64,7 @@ const PermissionsPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert(isEditing ? 'Error updating permission' : 'Error adding permission');
+      alert(err.response?.data?.message || (isEditing ? 'Error updating permission' : 'Error adding permission'));
     }
   };
 
@@ -69,7 +72,7 @@ const PermissionsPage = () => {
     <div style={{ position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h2>Permissions Management</h2>
-        {canEdit && (
+        {canAdd && (
           <button className="btn-primary" onClick={openAdd} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem' }}>
             <Plus size={18} /> Add Permission
           </button>
@@ -82,7 +85,7 @@ const PermissionsPage = () => {
             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
               <th style={{ padding: '1rem' }}>ID</th>
               <th style={{ padding: '1rem' }}>Permission Key</th>
-              {canEdit && <th style={{ padding: '1rem', width: '110px' }}>Actions</th>}
+              {showActions && <th style={{ padding: '1rem', width: '110px' }}>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -90,12 +93,14 @@ const PermissionsPage = () => {
               <tr key={p.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                 <td style={{ padding: '1rem' }}>{p.id}</td>
                 <td style={{ padding: '1rem', fontFamily: 'monospace' }}>{p.name}</td>
-                {canEdit && (
+                {showActions && (
                   <td style={{ padding: '1rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                    <button onClick={() => openEdit(p)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
-                      <Pencil size={18} />
-                    </button>
-                    {isAdmin && (
+                    {canEdit && (
+                      <button onClick={() => openEdit(p)} style={{ background: 'transparent', border: 'none', color: '#60a5fa', cursor: 'pointer' }} title="Edit">
+                        <Pencil size={18} />
+                      </button>
+                    )}
+                    {canDelete && (
                       <button onClick={() => handleDelete(p.id)} style={{ background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }} title="Delete">
                         <Trash2 size={18} />
                       </button>
@@ -106,7 +111,7 @@ const PermissionsPage = () => {
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? '3' : '2'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>No permissions found</td>
+                <td colSpan={showActions ? '3' : '2'} style={{ padding: '1rem', textAlign: 'center', opacity: 0.7 }}>No permissions found</td>
               </tr>
             )}
           </tbody>

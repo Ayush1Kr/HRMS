@@ -1,6 +1,7 @@
 using HRMS.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using System;
 using System.Linq;
 using System.Security.Claims;
@@ -11,16 +12,18 @@ namespace HRMS.Api.Authorization
     public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionRequirement>
     {
         private readonly AppDbContext _dbContext;
+        private readonly IConfiguration _configuration;
 
-        public PermissionAuthorizationHandler(AppDbContext dbContext)
+        public PermissionAuthorizationHandler(AppDbContext dbContext, IConfiguration configuration)
         {
             _dbContext = dbContext;
+            _configuration = configuration;
         }
 
         protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
         {
             var username = context.User.Identity?.Name;
-            var adminUsername = DotNetEnv.Env.GetString("ADMIN_USERNAME");
+            var adminUsername = _configuration["ADMIN_USERNAME"] ?? Environment.GetEnvironmentVariable("ADMIN_USERNAME");
 
             // Super admin check
             if (!string.IsNullOrEmpty(username) && username == adminUsername && context.User.IsInRole("Admin"))
