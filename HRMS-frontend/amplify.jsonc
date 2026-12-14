@@ -1,0 +1,9 @@
+{
+  // SPA fallback rewrites deep links (without file extensions) to /index.html
+  "spa_fallback": "/index.html",
+  "routes": {
+    "/login": { "status": 200, "to": "/index.html" },
+    "/dashboard": { "status": 200, "to": "/index.html" },
+    "/dashboard/*": { "status": 200, "to": "/index.html" }
+  }
+}
