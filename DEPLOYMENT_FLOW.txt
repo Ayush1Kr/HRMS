@@ -1,0 +1,660 @@
+HRMS AWS DEPLOYMENT FLOW
+=========================
+
+This document describes how to deploy the HRMS application using GitHub, Docker,
+Amazon ECR, Amazon ECS, Application Load Balancer, CloudFront/Amplify, RDS,
+VPC, security groups, IAM, CloudFormation, Secrets Manager, and CloudWatch.
+
+
+1. APPLICATION ARCHITECTURE
+----------------------------
+
+Recommended production flow:
+
+	User
+	  |
+	  v
+	Amplify Hosting / CloudFront
+	  |
+	  | HTTPS API request
+	  v
+	Application Load Balancer
+	  |
+	  v
+	ECS Fargate Backend Container
+	  |
+	  v
+	Amazon RDS SQL Server
+
+Application components:
+
+- HRMS-frontend: React/Vite single-page application.
+- HRMS-backend: ASP.NET Core Web API.
+- Database: SQL Server hosted by Amazon RDS.
+- Backend container port: 8080.
+- Frontend container port, if used in ECS: 80.
+
+Recommended hosting arrangement:
+
+- Host the frontend using AWS Amplify.
+- Run the backend using ECS Fargate.
+- Use an Application Load Balancer for the backend API.
+- Use RDS for SQL Server.
+- Amplify already provides CDN functionality for the frontend. A separate
+  CloudFront distribution is only needed if the frontend is hosted manually in
+  S3 or if a custom CloudFront architecture is required.
+
+
+2. SERVICE RESPONSIBILITIES
+---------------------------
+
+GitHub
+  Stores application source code and version history.
+  The main branch is the deployment source.
+
+Docker
+  Packages the backend and its runtime into a repeatable container image.
+
+Amazon ECR
+  Stores private Docker images used by ECS.
+
+Amazon ECS/Fargate
+  Runs the backend Docker container without managing virtual machines.
+
+Application Load Balancer
+  Provides a stable HTTPS endpoint and forwards traffic to healthy ECS tasks.
+
+Amazon RDS
+  Runs the SQL Server database and stores HRMS data.
+
+Amazon VPC
+  Provides the private AWS network containing ECS and RDS resources.
+
+Security Groups
+  Control traffic between the ALB, ECS backend, and RDS database.
+
+IAM
+  Controls what ECS and other AWS services are allowed to access.
+
+AWS Secrets Manager / SSM Parameter Store
+  Stores database passwords, JWT secrets, and administrator passwords.
+
+CloudFormation
+  Defines and updates AWS infrastructure as code.
+
+CloudWatch
+  Stores ECS application logs and deployment diagnostics.
+
+AWS Amplify
+  Builds and hosts the React frontend from GitHub.
+
+CloudFront
+  Provides CDN distribution when used separately from Amplify.
+
+ACM
+  Provides HTTPS certificates for API and frontend domains.
+
+
+3. NETWORKING AND SECURITY GROUPS
+----------------------------------
+
+Recommended network flow:
+
+	Internet
+	   |
+	   | HTTPS 443
+	   v
+	ALB Security Group
+	   |
+	   | TCP 8080
+	   v
+	ECS Security Group
+	   |
+	   | TCP 1433
+	   v
+	RDS Security Group
+
+ALB security group:
+
+- Allow inbound TCP 443 from the internet.
+- Optionally allow inbound TCP 80 only to redirect to HTTPS.
+
+ECS security group:
+
+- Allow inbound TCP 8080 only from the ALB security group.
+- Allow required outbound traffic.
+
+RDS security group:
+
+- Allow inbound TCP 1433 only from the ECS security group.
+- Do not allow TCP 1433 from 0.0.0.0/0.
+
+ECS and RDS should normally run in private subnets. The ALB can be placed in
+public subnets.
+
+
+4. GITHUB FLOW
+--------------
+
+Make a code change locally, test it, commit it, and push it to GitHub.
+
+Example:
+
+	cd C:\Documents\HRMS
+	git pull origin main
+	git status
+	git add .
+	git commit -m "Describe the change"
+	git push origin main
+
+The latest authorization deployment commit is:
+
+	068d254 Secure HRMS authorization and permission management
+
+GitHub is the source of truth for the application code.
+
+
+5. BACKEND DOCKER IMAGE
+-----------------------
+
+The backend Dockerfile:
+
+- Uses the .NET SDK image to build the API.
+- Restores NuGet packages.
+- Publishes the ASP.NET Core API.
+- Uses the smaller ASP.NET runtime image.
+- Exposes port 8080.
+
+The backend image starts the application with:
+
+	dotnet HRMS.Api.dll
+
+Open PowerShell and go to the backend directory:
+
+	cd C:\Documents\HRMS\HRMS-backend
+
+Set deployment variables:
+
+	$Region = "eu-north-1"
+	$AccountId = "696426402352"
+	$Repository = "hrms-backend"
+	$Tag = "latest"
+	$EcrUri = "$AccountId.dkr.ecr.$Region.amazonaws.com/$Repository"
+
+For production releases, a unique tag such as a Git commit is preferred:
+
+	$Tag = "068d254"
+
+
+6. LOGIN TO ECR
+---------------
+
+Authenticate Docker with Amazon ECR:
+
+	aws ecr get-login-password --region eu-north-1 |
+	  docker login --username AWS --password-stdin 696426402352.dkr.ecr.eu-north-1.amazonaws.com
+
+Expected result:
+
+	Login Succeeded
+
+
+7. BUILD THE BACKEND IMAGE
+--------------------------
+
+Build the image from the HRMS-backend directory:
+
+	docker build -t hrms-backend:latest .
+
+Confirm the local image exists:
+
+	docker images
+
+
+8. TAG THE IMAGE FOR ECR
+------------------------
+
+Tag the local image with the ECR repository name:
+
+	docker tag hrms-backend:latest \
+	  696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:latest
+
+For an immutable release tag:
+
+	docker tag hrms-backend:latest \
+	  696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:068d254
+
+The tag must be created before the image is pushed.
+
+
+9. PUSH THE IMAGE TO ECR
+------------------------
+
+Push the image:
+
+	docker push \
+	  696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:latest
+
+Or push the immutable release:
+
+	docker push \
+	  696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:068d254
+
+Verify the image in ECR:
+
+	aws ecr describe-images \
+	  --repository-name hrms-backend \
+	  --image-ids imageTag=latest \
+	  --region eu-north-1
+
+ECR only stores the image. ECS must still be updated before the running backend
+uses the new image.
+
+
+10. BACKEND ENVIRONMENT VARIABLES
+---------------------------------
+
+The ECS backend requires these settings:
+
+	ASPNETCORE_ENVIRONMENT=Production
+	DB_CONNECTION_STRING=<RDS connection string>
+	JWT_SECRET=<strong secret at least 32 characters>
+	JWT_ISSUER=CoreHR
+	JWT_AUDIENCE=CoreHR-Users
+	ADMIN_USERNAME=<administrator username>
+	ADMIN_PASSWORD=<strong administrator password>
+	ALLOWED_ORIGINS=https://<frontend-domain>
+	RUN_MIGRATIONS_ON_STARTUP=false
+
+Sensitive values should be stored in AWS Secrets Manager or SSM Parameter Store.
+Do not commit real passwords, JWT secrets, or database connection strings to
+GitHub, Dockerfiles, or appsettings files.
+
+Example RDS connection string:
+
+	Server=<rds-endpoint>,1433;Database=HRMSDb;User Id=admin;Password=<password>;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true
+
+
+11. DATABASE MIGRATIONS
+-----------------------
+
+The backend includes EF Core migrations. The migration added by the security
+changes is:
+
+	20261214175712_PreventHistoricalRecordCascadeDelete
+
+It changes leave and attendance foreign keys from cascade delete to restricted
+delete so historical HR records are not automatically deleted with a user.
+
+Check whether the migration is already applied in RDS:
+
+	SELECT MigrationId, ProductVersion
+	FROM __EFMigrationsHistory
+	ORDER BY MigrationId;
+
+Look for:
+
+	20261214175712_PreventHistoricalRecordCascadeDelete
+
+If the row exists:
+
+	RUN_MIGRATIONS_ON_STARTUP=false
+
+The migration is already applied and the normal deployment can continue.
+
+If the row does not exist:
+
+1. Create a temporary ECS task definition revision.
+2. Use the new backend image.
+3. Set:
+
+	   RUN_MIGRATIONS_ON_STARTUP=true
+
+4. Run only one ECS backend task using the same VPC, private subnets, security
+   groups, IAM roles, and RDS access as the production service.
+5. Check CloudWatch logs for successful startup and database access.
+6. Confirm the migration appears in __EFMigrationsHistory.
+7. Create another task definition revision.
+8. Set:
+
+	   RUN_MIGRATIONS_ON_STARTUP=false
+
+9. Deploy the normal production task definition.
+
+Do not leave RUN_MIGRATIONS_ON_STARTUP=true while multiple ECS tasks start at
+the same time. For future releases, use a separate one-time migration task or
+migration deployment step.
+
+
+12. ECS TASK DEFINITION
+-----------------------
+
+The ECS task definition describes how the backend container runs.
+
+It contains:
+
+- ECR image URI.
+- Container port 8080.
+- CPU and memory.
+- Environment variables.
+- Secrets.
+- IAM execution role.
+- IAM task role.
+- CloudWatch log configuration.
+- Health check configuration.
+
+Create a new task definition revision from the existing backend task definition.
+Change the image to:
+
+	696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:latest
+
+Or preferably:
+
+	696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:068d254
+
+Keep these existing values unchanged unless the infrastructure requires a
+specific change:
+
+- VPC.
+- Subnets.
+- Security groups.
+- IAM execution role.
+- IAM task role.
+- Container port 8080.
+- RDS connection settings.
+- CloudWatch log group.
+- CPU and memory.
+
+Check the deployed task definition using the AWS CLI:
+
+	aws ecs describe-task-definition \
+	  --task-definition <task-definition-name>:<revision> \
+	  --region eu-north-1 \
+	  --query "taskDefinition.containerDefinitions[].image"
+
+
+13. ECS SERVICE DEPLOYMENT
+--------------------------
+
+Using the AWS Console:
+
+1. Open AWS ECS.
+2. Select region eu-north-1.
+3. Open the existing ECS cluster.
+4. Open the existing backend service.
+5. Choose Update service.
+6. Select the new task definition revision.
+7. Keep the existing desired task count.
+8. Enable Force new deployment.
+9. Update the service.
+
+Using the AWS CLI:
+
+	aws ecs update-service \
+	  --cluster <cluster-name> \
+	  --service <service-name> \
+	  --task-definition <task-definition-name>:<new-revision> \
+	  --force-new-deployment \
+	  --region eu-north-1
+
+Wait until:
+
+- Running tasks equal the desired task count.
+- Pending tasks equal zero.
+- ECS deployment is complete.
+- ALB targets are healthy.
+- CloudWatch logs show no startup errors.
+
+If the ECS service is managed by CloudFormation, update the existing
+CloudFormation stack instead of making a permanent manual ECS change.
+
+
+14. APPLICATION LOAD BALANCER
+-----------------------------
+
+The ALB provides the backend API endpoint, for example:
+
+	https://api.example.com
+
+Recommended ALB configuration:
+
+- HTTPS listener on port 443.
+- ACM certificate for the API domain.
+- HTTP port 80 redirects to HTTPS.
+- Target group forwards to ECS port 8080.
+- Health check path: /health/live.
+
+The ALB removes unhealthy ECS tasks from traffic and distributes requests among
+healthy tasks.
+
+
+15. HEALTH CHECKS
+-----------------
+
+Test the live health endpoint:
+
+	Invoke-WebRequest https://<api-domain>/health/live
+
+Expected result:
+
+	HTTP 200 OK
+
+The /health/live endpoint checks whether the application is running. The /health
+endpoint can be used to check database health after the RDS connection is
+configured.
+
+
+16. FRONTEND AMPLIFY DEPLOYMENT
+-------------------------------
+
+If Amplify is connected to GitHub main:
+
+1. Push code to GitHub main.
+2. Open AWS Amplify.
+3. Open the existing HRMS application.
+4. Select the main branch.
+5. Wait for Amplify to build and deploy.
+6. Open the build logs if the deployment fails.
+
+Set the Amplify environment variable:
+
+	VITE_API_URL=https://<api-domain>/api
+
+The frontend should call the existing ALB API URL. It should not use localhost
+in production.
+
+If automatic deployment is disabled:
+
+1. Open the existing Amplify application.
+2. Select the main branch.
+3. Choose Run build or Redeploy this version.
+4. Confirm the application root is HRMS-frontend.
+5. Confirm VITE_API_URL points to the production API.
+
+The frontend Dockerfile can also build a Docker-hosted frontend, but do not
+host the same frontend in both Amplify and ECS unless that is intentional.
+
+
+17. CLOUDFRONT
+--------------
+
+If Amplify hosts the frontend, Amplify already provides CDN behavior.
+
+Use a separate CloudFront distribution only when:
+
+- The frontend is hosted in S3.
+- A custom CloudFront distribution is required.
+- Custom caching or routing rules are needed.
+
+If the frontend is hosted manually behind CloudFront, invalidate the cache after
+a deployment:
+
+	aws cloudfront create-invalidation \
+	  --distribution-id <distribution-id> \
+	  --paths "/*"
+
+Do not invalidate CloudFront unless CloudFront is actually serving the changed
+frontend files.
+
+
+18. IAM ROLES
+-------------
+
+ECS task execution role permissions normally include:
+
+- Pull images from ECR.
+- Write logs to CloudWatch.
+- Read required startup secrets if configured.
+
+ECS task role permissions include only the AWS APIs required by the running
+application, such as Secrets Manager or SSM Parameter Store.
+
+Use least-privilege policies. Do not put AWS access keys inside the Docker image
+or application repository.
+
+
+19. CLOUDFORMATION DEPLOYMENT
+-----------------------------
+
+If CloudFormation manages ECS, update the existing stack.
+
+A typical image parameter is:
+
+	BackendImageTag=068d254
+
+Example deployment:
+
+	aws cloudformation deploy \
+	  --stack-name <existing-stack-name> \
+	  --template-file <template-file.yaml> \
+	  --parameter-overrides BackendImageTag=068d254 \
+	  --capabilities CAPABILITY_NAMED_IAM \
+	  --region eu-north-1
+
+Do not create a new stack for every Docker image update.
+
+The CloudFormation template should ideally manage:
+
+- VPC and subnets.
+- ECS cluster.
+- ECS task definition.
+- ECS service.
+- ALB and target group.
+- Security groups.
+- IAM roles.
+- CloudWatch log groups.
+- ECR repositories.
+- RDS networking.
+- Secret references.
+
+
+20. CLOUDWATCH LOGS
+-------------------
+
+After deployment, inspect:
+
+	ECS -> Cluster -> Service -> Tasks -> Task -> Logs
+
+Look for:
+
+- Successful application startup.
+- Successful database connection.
+- Successful migration if enabled.
+- No JWT configuration errors.
+- No SQL authentication failure.
+- No connection timeout.
+- No container restart loop.
+- No ALB health-check failure.
+
+
+21. PERMISSION DEPLOYMENT TESTS
+-------------------------------
+
+Test the following after the new backend is live:
+
+1. Log in as Admin.
+2. Confirm Admin can open permission management.
+3. Add, edit, or assign a permission as Admin.
+4. Log in as HR.
+5. Confirm HR cannot see permission management.
+6. Directly request /api/permissions as HR and confirm HTTP 403.
+7. Assign a normal permission to a role as Admin.
+8. Assign the role to a user.
+9. Log out and log in again as the user.
+10. Confirm the user can access the assigned feature.
+11. Remove the permission from the role.
+12. Log in again and confirm access is removed.
+13. Try calling a protected API without the permission.
+14. Confirm the backend returns HTTP 403.
+
+Frontend permission checks control menus and buttons only. Backend checks are
+the real security boundary and must always validate database permissions.
+
+
+22. COMPLETE BACKEND RELEASE COMMANDS
+-------------------------------------
+
+	cd C:\Documents\HRMS\HRMS-backend
+
+	aws ecr get-login-password --region eu-north-1 |
+	  docker login --username AWS --password-stdin 696426402352.dkr.ecr.eu-north-1.amazonaws.com
+
+	docker build -t hrms-backend:latest .
+
+	docker tag hrms-backend:latest \
+	  696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:068d254
+
+	docker push \
+	  696426402352.dkr.ecr.eu-north-1.amazonaws.com/hrms-backend:068d254
+
+	aws ecs update-service \
+	  --cluster <cluster-name> \
+	  --service <service-name> \
+	  --task-definition <task-definition-name>:<new-revision> \
+	  --force-new-deployment \
+	  --region eu-north-1
+
+Use the actual task definition revision after creating it. If CloudFormation
+manages the service, update the existing stack instead of using the final ECS
+command manually.
+
+
+23. ROLLBACK FLOW
+-----------------
+
+If the new deployment fails:
+
+1. Open ECS.
+2. Open the backend service.
+3. Select the previous healthy task definition revision.
+4. Update the service.
+5. Enable Force new deployment.
+6. Wait for the previous tasks to become healthy.
+7. Check CloudWatch logs.
+
+Unique ECR image tags make rollback easier because the previous image remains
+available. Avoid relying only on the latest tag for production releases.
+
+
+24. FINAL DEPLOYMENT ORDER
+--------------------------
+
+	1. Change code locally.
+	2. Run local validation.
+	3. Commit changes to Git.
+	4. Push changes to GitHub.
+	5. Build the backend Docker image.
+	6. Tag the image for ECR.
+	7. Push the image to ECR.
+	8. Check the RDS EF migration history.
+	9. Run the migration once if it is missing.
+   10. Set RUN_MIGRATIONS_ON_STARTUP=false.
+   11. Create a new ECS task definition revision.
+   12. Update the existing ECS service or CloudFormation stack.
+   13. Force a new ECS deployment.
+   14. Wait for healthy ECS tasks.
+   15. Check ALB health.
+   16. Check CloudWatch logs.
+   17. Deploy the frontend through Amplify if frontend code changed.
+   18. Verify login, permissions, database access, and application health.
+   19. Keep the previous ECS task definition and ECR image for rollback.
