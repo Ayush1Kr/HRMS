@@ -20,6 +20,11 @@ namespace HRMS.Api.Data
             "ViewPermissions", "AddPermissions", "EditPermissions", "DeletePermissions",
             "ViewLeaves", "AddLeaves", "EditLeaves", "DeleteLeaves", "ApproveLeaves",
             "ViewAttendance", "AddAttendance", "EditAttendance", "DeleteAttendance"
+            , "ViewWorkflows", "AddWorkflows", "EditWorkflows", "DeleteWorkflows"
+            , "ConfigureWorkflowStages", "ConfigureWorkflowConditions"
+            , "SubmitWorkflowRequests", "ViewOwnWorkflowRequests", "ViewAllWorkflowRequests"
+            , "ViewMyApprovals", "ApproveWorkflowRequests", "RejectWorkflowRequests"
+            , "SendBackWorkflowRequests", "ViewWorkflowHistory", "ManageWorkflowNotifications"
         };
 
         public static async Task SeedAsync(IServiceProvider serviceProvider)

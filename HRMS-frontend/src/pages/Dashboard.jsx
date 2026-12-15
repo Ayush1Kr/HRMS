@@ -14,6 +14,9 @@ import PermissionsPage from './PermissionsPage';
 import LeavesPage from './LeavesPage';
 import AttendancePage from './AttendancePage';
 import ProfilePage from './ProfilePage';
+import WorkflowAdminPage from './WorkflowAdminPage';
+import WorkflowRequestsPage from './WorkflowRequestsPage';
+import MyApprovalsPage from './MyApprovalsPage';
 
 const RequirePermission = ({ permission, adminOnly = false, children }) => {
   const { user } = useAuth();
@@ -250,6 +253,30 @@ const Dashboard = () => {
               element={
                 <RequirePermission permission="ViewUsers">
                   <UsersPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="workflows"
+              element={
+                <RequirePermission adminOnly>
+                  <WorkflowAdminPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="workflow-requests"
+              element={
+                <RequirePermission permission="ViewOwnWorkflowRequests">
+                  <WorkflowRequestsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="approvals"
+              element={
+                <RequirePermission permission="ViewMyApprovals">
+                  <MyApprovalsPage />
                 </RequirePermission>
               }
             />

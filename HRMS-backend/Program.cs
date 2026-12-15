@@ -135,6 +135,8 @@ builder.Services.AddScoped<ISubdesignationService, SubdesignationService>();
 builder.Services.AddScoped<IPermissionService, PermissionService>();
 builder.Services.AddScoped<ILeaveService, LeaveService>();
 builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+builder.Services.AddScoped<IWorkflowService, WorkflowService>();
+builder.Services.AddHostedService<WorkflowSlaWorker>();
 
 var app = builder.Build();
 

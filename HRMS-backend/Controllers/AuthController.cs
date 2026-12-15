@@ -58,6 +58,7 @@ namespace HRMS.Api.Controllers
                 identity = new ClaimsIdentity(new[]
                 {
                     new Claim(ClaimTypes.Name, adminUsername),
+                    new Claim(ClaimTypes.NameIdentifier, "0"),
                     new Claim(ClaimTypes.Role, "Admin")
                 });
                 role = "Admin";

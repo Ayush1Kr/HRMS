@@ -17,6 +17,13 @@ namespace HRMS.Api.Data
         public DbSet<Subdesignation> Subdesignations { get; set; }
         public DbSet<LeaveRequest> LeaveRequests { get; set; }
         public DbSet<AttendanceRecord> AttendanceRecords { get; set; }
+        public DbSet<WorkflowDefinition> WorkflowDefinitions { get; set; }
+        public DbSet<WorkflowStage> WorkflowStages { get; set; }
+        public DbSet<WorkflowCondition> WorkflowConditions { get; set; }
+        public DbSet<WorkflowRequest> WorkflowRequests { get; set; }
+        public DbSet<WorkflowTask> WorkflowTasks { get; set; }
+        public DbSet<WorkflowAction> WorkflowActions { get; set; }
+        public DbSet<WorkflowNotification> WorkflowNotifications { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -94,6 +101,70 @@ namespace HRMS.Api.Data
             modelBuilder.Entity<AttendanceRecord>()
                 .HasIndex(ar => new { ar.UserId, ar.Date })
                 .IsUnique();
+
+            modelBuilder.Entity<WorkflowDefinition>(entity =>
+            {
+                entity.Property(w => w.Name).HasMaxLength(150).IsRequired();
+                entity.Property(w => w.RequestType).HasMaxLength(100).IsRequired();
+                entity.HasIndex(w => new { w.RequestType, w.IsActive });
+            });
+
+            modelBuilder.Entity<WorkflowStage>(entity =>
+            {
+                entity.Property(s => s.Name).HasMaxLength(150).IsRequired();
+                entity.Property(s => s.ApproverType).HasMaxLength(30).IsRequired();
+                entity.HasIndex(s => new { s.WorkflowDefinitionId, s.Order }).IsUnique();
+                entity.HasOne(s => s.WorkflowDefinition).WithMany(w => w.Stages).HasForeignKey(s => s.WorkflowDefinitionId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(s => s.ApproverRole).WithMany().HasForeignKey(s => s.ApproverRoleId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(s => s.ApproverUser).WithMany().HasForeignKey(s => s.ApproverUserId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<WorkflowCondition>(entity =>
+            {
+                entity.Property(c => c.FieldName).HasMaxLength(50).IsRequired();
+                entity.Property(c => c.Operator).HasMaxLength(30).IsRequired();
+                entity.Property(c => c.Value).HasMaxLength(200).IsRequired();
+                entity.HasOne(c => c.WorkflowDefinition).WithMany(w => w.Conditions).HasForeignKey(c => c.WorkflowDefinitionId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<WorkflowRequest>(entity =>
+            {
+                entity.Property(r => r.RequestType).HasMaxLength(100).IsRequired();
+                entity.Property(r => r.Title).HasMaxLength(200).IsRequired();
+                entity.Property(r => r.Status).HasMaxLength(30).IsRequired();
+                entity.Property(r => r.Amount).HasColumnType("decimal(18,2)");
+                entity.HasOne(r => r.WorkflowDefinition).WithMany(w => w.Requests).HasForeignKey(r => r.WorkflowDefinitionId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.RequestedByUser).WithMany().HasForeignKey(r => r.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.Department).WithMany().HasForeignKey(r => r.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(r => new { r.RequestedByUserId, r.Status });
+            });
+
+            modelBuilder.Entity<WorkflowTask>(entity =>
+            {
+                entity.Property(t => t.Status).HasMaxLength(30).IsRequired();
+                entity.HasOne(t => t.WorkflowRequest).WithMany(r => r.Tasks).HasForeignKey(t => t.WorkflowRequestId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(t => t.WorkflowStage).WithMany(s => s.Tasks).HasForeignKey(t => t.WorkflowStageId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(t => t.AssignedToUser).WithMany().HasForeignKey(t => t.AssignedToUserId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(t => t.AssignedToRole).WithMany().HasForeignKey(t => t.AssignedToRoleId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(t => new { t.Status, t.DueAt });
+            });
+
+            modelBuilder.Entity<WorkflowAction>(entity =>
+            {
+                entity.Property(a => a.Action).HasMaxLength(30).IsRequired();
+                entity.HasOne(a => a.WorkflowRequest).WithMany(r => r.Actions).HasForeignKey(a => a.WorkflowRequestId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(a => a.WorkflowTask).WithMany(t => t.Actions).HasForeignKey(a => a.WorkflowTaskId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(a => a.PerformedByUser).WithMany().HasForeignKey(a => a.PerformedByUserId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<WorkflowNotification>(entity =>
+            {
+                entity.Property(n => n.NotificationType).HasMaxLength(30).IsRequired();
+                entity.Property(n => n.Status).HasMaxLength(30).IsRequired();
+                entity.HasOne(n => n.WorkflowRequest).WithMany(r => r.Notifications).HasForeignKey(n => n.WorkflowRequestId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(n => n.WorkflowTask).WithMany().HasForeignKey(n => n.WorkflowTaskId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(n => n.RecipientUser).WithMany().HasForeignKey(n => n.RecipientUserId).OnDelete(DeleteBehavior.Restrict);
+            });
         }
     }
 }

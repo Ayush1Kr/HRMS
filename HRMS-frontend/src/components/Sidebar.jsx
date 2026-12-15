@@ -12,6 +12,9 @@ import {
   Clock,
   UserCircle,
   X,
+  GitBranch,
+  ClipboardList,
+  CheckCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 
@@ -28,6 +31,9 @@ const Sidebar = ({ isOpen, onClose }) => {
     { name: 'Subdesignations', path: '/dashboard/subdesignations', icon: <Layers size={20} />, permission: 'ViewSubdesignations' },
     { name: 'Roles', path: '/dashboard/roles', icon: <Shield size={20} />, permission: 'ViewRoles' },
     { name: 'Permissions', path: '/dashboard/permissions', icon: <Key size={20} />, adminOnly: true },
+    { name: 'Workflow Management', path: '/dashboard/workflows', icon: <GitBranch size={20} />, adminOnly: true },
+    { name: 'Workflow Requests', path: '/dashboard/workflow-requests', icon: <ClipboardList size={20} />, permission: 'ViewOwnWorkflowRequests' },
+    { name: 'My Approvals', path: '/dashboard/approvals', icon: <CheckCircle size={20} />, permission: 'ViewMyApprovals' },
     { name: 'Leave Requests', path: '/dashboard/leaves', icon: <CalendarOff size={20} /> },
     { name: 'Attendance', path: '/dashboard/attendance', icon: <Clock size={20} /> },
     { name: 'My Profile', path: '/dashboard/profile', icon: <UserCircle size={20} /> },
